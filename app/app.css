@@ -115,8 +115,8 @@ main{padding-top:24px!important;padding-bottom:calc(48px + env(safe-area-inset-b
 .paypal{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;padding:8px 16px 0;font-size:15px;color:var(--gruengrau)}
 .paypal b{color:var(--tanne)}
 .pp-info{display:inline-flex;align-items:center;gap:7px;min-width:44px;min-height:44px}
-.pp-word{display:block;height:24px;width:auto}
-.pp-info>i{display:grid;place-items:center;width:18px;height:18px;border:1.5px solid var(--gruengrau);border-radius:50%;color:var(--gruengrau);font:700 12px/1 'DM Sans',sans-serif}
+.pp-word{display:block;height:17px;width:auto}
+.pp-info>i{display:grid;place-items:center;width:16px;height:16px;border:1.5px solid var(--gruengrau);border-radius:50%;color:var(--gruengrau);font:700 10.5px/1 'DM Sans',sans-serif}
 .account{margin-top:16px;color:var(--gruengrau);font-size:15px}
 
 /* Anmelden */
