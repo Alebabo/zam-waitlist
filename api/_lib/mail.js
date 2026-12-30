@@ -63,6 +63,18 @@ const templates = {
     lines: [`${admin} wartet noch auf deine Antwort für ${sport}. Dauert keine Minute.`],
     button: 'Zeiten eintragen',
   }),
+  'new-days': ({ group, sport, admin }) => ({
+    subject: `Neue Tage für ${sport} mit ${group.name}`,
+    title: 'Neue Tage zur Auswahl',
+    lines: [`${admin} hat die Tage für ${sport} geändert. Schau, wann du kannst, und trag es ein.`],
+    button: 'Zeiten eintragen',
+  }),
+  promoted: ({ group }) => ({
+    subject: `Du bist jetzt Admin von ${group.name}`,
+    title: 'Du bist jetzt Admin',
+    lines: [`Du setzt ab jetzt die Spiele bei ${group.name} an und buchst sie. Trag deinen PayPal-Link ein, damit die anderen an dich zahlen können.`],
+    button: 'Zur Gruppe',
+  }),
   booked: ({ game, sport, admin, player }) => {
     const b = game.booking;
     const inside = player?.state === 'in';
@@ -85,6 +97,19 @@ const templates = {
     title: `${euro(game.booking.price)} sind noch offen`,
     lines: [`Für ${sport} am ${when(game.booking)}. Bitte per PayPal an ${admin}. Schon gezahlt? Dann tipp im Spiel auf „Ich hab gezahlt“.`],
     button: 'Zum Bezahlen',
+  }),
+  paid: ({ game, sport, admin }) => ({
+    subject: `Zahlung bestätigt: ${euro(game.booking.price)} für ${sport}`,
+    title: 'Deine Zahlung ist da',
+    lines: [`${admin} hat ${euro(game.booking.price)} von dir bekommen. ${sport} am ${when(game.booking)}, ${game.booking.place}.`],
+    button: 'Spiel ansehen',
+  }),
+  'new-price': ({ game, sport, admin }) => ({
+    subject: `Neuer Preis: ${euro(game.booking.price)} für ${sport}`,
+    title: `Neuer Preis: ${euro(game.booking.price)}`,
+    lines: [`${admin} hat die Zahl der Leute für ${sport} am ${when(game.booking)} geändert.`,
+      game.booking.price ? `Dein Anteil ist jetzt ${euro(game.booking.price)}. Zahl bitte bis ${stamp(game.booking.payBy)} per PayPal.` : 'Du musst nichts mehr zahlen.'],
+    button: 'Spiel ansehen',
   }),
   'moved-up': ({ game, sport, admin }) => ({
     subject: `Du bist nachgerückt: ${sport}, ${when(game.booking)}`,
@@ -125,10 +150,10 @@ export async function sendMails(mails, { group, code, users, site }) {
     for (const id of mail.to) {
       if (!users[id]) continue;
       const { subject, ...body } = templates[mail.type]({
-        group, game, sport: SPORTS[game.sport].name, admin: users[group.adminId].name,
-        who: users[mail.who], player: game.players.find((p) => p.id === id),
+        group, game, sport: game && SPORTS[game.sport].name, admin: users[group.adminId].name,
+        who: users[mail.who], player: game?.players.find((p) => p.id === id),
       });
-      out.push({ from: FROM, to: users[id].email, subject, ...layout({ ...body, url: `${site}/app/g/${code}/${game.id}` }) });
+      out.push({ from: FROM, to: users[id].email, subject, ...layout({ ...body, url: `${site}/app/g/${code}${game ? `/${game.id}` : ''}` }) });
     }
   }
   if (out.length) await send(out);

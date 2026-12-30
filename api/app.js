@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeE
 import { act, Err, joinGroup, newGroup, nowLocal, view } from '../app/domain.js';
 import { allow, hasDb, migrate, sql } from './_lib/db.js';
 import { sendCode, sendMails } from './_lib/mail.js';
+import { imageUrl } from './share.js';
 
 const COOKIE = 'zam_session';
 const DAYS = 60;
@@ -23,6 +24,7 @@ const setCookie = (req, res, value, days) => {
 };
 const avatarUrl = (u) => (u.has_avatar ? `/api/app?avatar=${u.id}&v=${u.avatar_v}` : null);
 const me = (u) => ({ id: u.id, email: u.email, name: u.name, avatar: avatarUrl(u), mayCreate: mayCreate(u) });
+const show = async (code, data, uid) => ({ code, ...view(data, uid, await usersOf(data)), image: imageUrl(code, data) });
 const site = (req) => `${/^(localhost|127\.)/.test(req.headers.host) ? 'http' : 'https'}://${req.headers.host}`;
 
 async function currentUser(req) {
@@ -44,7 +46,7 @@ async function usersOf(group) {
 }
 
 /** Lädt eine Gruppe, wendet fn unter Sperre an und speichert sie samt Mitgliederindex. */
-const change = (code, fn) => sql.begin(async (tx) => {
+const change = (code, fn, also) => sql.begin(async (tx) => {
   const [row] = await tx`select id, data from zam.groups where code = ${code} for update`;
   if (!row) throw new Http(404, 'Diese Gruppe gibt es nicht.');
   const result = fn(row.data);
@@ -54,13 +56,14 @@ const change = (code, fn) => sql.begin(async (tx) => {
     await tx`delete from zam.members where group_id = ${row.id} and user_id not in ${tx(ids)}`;
     await tx`insert into zam.members ${tx(ids.map((user_id) => ({ group_id: row.id, user_id })))} on conflict do nothing`;
   }
+  await also?.(tx, row.id);
   return result;
 });
 
 // 31 Zeichen ohne Verwechslungsgefahr, 10 Stellen: nicht zu erraten.
 const inviteCode = () => Array.from({ length: 10 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[randomInt(31)]).join('');
 
-function readImage(dataUrl) {
+function readImage(dataUrl, max = 150_000) {
   const m = String(dataUrl).match(/^data:image\/(jpeg|webp|png);base64,([A-Za-z0-9+/=]+)$/);
   const bytes = m && Buffer.from(m[2], 'base64');
   const real = bytes && (
@@ -68,7 +71,7 @@ function readImage(dataUrl) {
     || (m[1] === 'png' && bytes.subarray(1, 4).toString() === 'PNG')
     || (m[1] === 'webp' && bytes.subarray(8, 12).toString() === 'WEBP'));
   if (!real) throw new Http(400, 'Dieses Bild geht nicht. Nimm ein JPG oder PNG.');
-  if (bytes.length > 150_000) throw new Http(400, 'Das Bild ist zu groß.');
+  if (bytes.length > max) throw new Http(400, 'Das Bild ist zu groß.');
   return { bytes, type: `image/${m[1]}` };
 }
 
@@ -80,7 +83,7 @@ const open = {
     const [row] = await sql`select data from zam.groups where code = ${String(body.code)}`;
     if (!row) throw new Http(404, 'Diesen Einladungslink gibt es nicht. Frag nach einem neuen.');
     const users = await usersOf(row.data);
-    return { name: row.data.name, admin: users[row.data.adminId].name.split(' ')[0], count: row.data.members.length };
+    return { name: row.data.name, admin: users[row.data.adminId].name.split(' ')[0], count: row.data.members.length, image: imageUrl(body.code, row.data) };
   },
 
   async start({ body, req }) {
@@ -152,7 +155,7 @@ const named = {
     const rows = await sql`
       select g.code, g.data from zam.groups g join zam.members m on m.group_id = g.id
       where m.user_id = ${user.id} order by g.created_at`;
-    const groups = await Promise.all(rows.map(async (r) => ({ code: r.code, ...view(r.data, user.id, await usersOf(r.data)) })));
+    const groups = await Promise.all(rows.map((r) => show(r.code, r.data, user.id)));
     return { groups };
   },
   async createGroup({ user, body }) {
@@ -176,7 +179,19 @@ const named = {
       select g.code, g.data from zam.groups g join zam.members m on m.group_id = g.id
       where g.code = ${String(body.code)} and m.user_id = ${user.id}`;
     if (!row) throw new Http(404, 'Diese Gruppe gibt es nicht, oder du bist kein Mitglied.');
-    return { group: { code: row.code, ...view(row.data, user.id, await usersOf(row.data)) } };
+    return { group: await show(row.code, row.data, user.id) };
+  },
+  async groupImage({ user, body }) {
+    const code = String(body.code), data = body.args?.image;
+    const image = data === null ? null : readImage(data, 400_000);
+    const { group } = await change(code, (g) => {
+      if (g.adminId !== user.id) throw new Http(403, 'Das kann nur der Admin.');
+      return { group: { ...g, image: image && Date.now().toString(36) } };
+    }, (tx, id) => (image
+      ? tx`insert into zam.group_images (group_id, bytes, type) values (${id}, ${image.bytes}, ${image.type})
+          on conflict (group_id) do update set bytes = excluded.bytes, type = excluded.type`
+      : tx`delete from zam.group_images where group_id = ${id}`));
+    return { group: await show(code, group, user.id) };
   },
   async act({ user, body, req }) {
     const code = String(body.code);
@@ -191,7 +206,7 @@ const named = {
       console.error('Mails', body.action, e);
     }
     const stays = group.members.some((m) => m.id === user.id);
-    return { group: stays ? { code, ...view(group, user.id, users) } : null, id: args.id, mailFailed };
+    return { group: stays ? { code, ...view(group, user.id, users), image: imageUrl(code, group) } : null, id: args.id, mailFailed };
   },
 };
 

@@ -1,7 +1,7 @@
 import { html, render, useEffect, useMemo, useRef, useState } from './vendor/preact-htm.js';
 import {
-  addDays, addMinutes, available, cell, DEFAULT_MARGIN, DURATIONS, missing, paypalUrl, phase, pricePerPerson,
-  SPORTS, suggest, till,
+  addDays, addMinutes, available, cell, DEFAULT_MARGIN, DURATIONS, host, invitation, missing, paypalUrl, phase, pricePerPerson,
+  SPORTS, suggest, till, VENUES, whatsappUrl,
 } from './domain.js';
 import { Court, lineup } from './courts.js';
 
@@ -62,9 +62,15 @@ const ICONS = {
   check: 'M4.5 12.5l5 5 10-11', close: 'M6 6l12 12M18 6L6 18', back: 'M14.5 5l-7 7 7 7', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14',
   link: 'M10 14a4 4 0 0 0 5.7 0l3.5-3.5a4 4 0 0 0-5.7-5.7L12 6.3M14 10a4 4 0 0 0-5.7 0l-3.5 3.5a4 4 0 0 0 5.7 5.7l1.5-1.5',
   camera: 'M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z',
+  people: 'M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 19.5c.4-3.6 3-5.5 6.5-5.5s6.1 1.9 6.5 5.5M16 5a3.3 3.3 0 0 1 0 6.2M18 14.5c2 .7 3.2 2.4 3.5 5',
+  dots: 'M12 5.5v.01M12 12v.01M12 18.5v.01', next: 'M9.5 5l7 7-7 7', cal: 'M4.5 6.5h15v13h-15zM4.5 10.5h15M8.5 4v4M15.5 4v4',
   gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.8v4.4M9 14.8v4.4',
 };
 const Icon = ({ n }) => html`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d=${ICONS[n]}/></svg>`;
+
+const WhatsApp = () => html`<svg class="i wa" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>`;
+
+const PayPal = () => html`<svg class="i wa" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.607 4.653H8.941L6.645 19.251H1.82L4.862 0h7.995c3.754 0 6.375 2.294 6.473 5.513-.648-.478-2.105-.86-3.722-.86m6.57 5.546c0 3.41-3.01 6.853-6.958 6.853h-2.493L11.595 24H6.74l1.845-11.538h3.592c4.208 0 7.346-3.634 7.153-6.949a5.24 5.24 0 0 1 2.848 4.686M9.653 5.546h6.408c.907 0 1.942.222 2.363.541-.195 2.741-2.655 5.483-6.441 5.483H8.714Z"/></svg>`;
 
 const TINTS = ['a', 'b', 'c', 'd', 'e'];
 const tint = (id) => TINTS[[...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7) % TINTS.length];
@@ -107,10 +113,10 @@ function Dialog({ title, onClose, children, wide }) {
     <div class="dlg"><header><h2>${title}</h2><button type="button" class="round" aria-label="Schließen" onClick=${onClose}><${Icon} n="close"/></button></header>
     ${children}</div></dialog>`;
 }
-const Confirm = ({ title, text, yes, onYes, onClose }) => {
+const Confirm = ({ title, text, yes, no = 'Zurück', onYes, onClose, kind = 'danger' }) => {
   const [busy, run] = useBusy();
   return html`<${Dialog} title=${title} onClose=${onClose}><p class="lead">${text}</p>
-    <footer><${Button} kind="ghost" onClick=${onClose}>Zurück<//><${Button} kind="danger" busy=${busy} onClick=${() => run(1, async () => { await onYes(); onClose(); })}>${yes}<//></footer><//>`;
+    <footer><${Button} kind="ghost" onClick=${onClose}>${no}<//><${Button} kind=${kind} busy=${busy} onClick=${() => run(1, async () => { await onYes(); onClose(); })}>${yes}<//></footer><//>`;
 };
 
 const Field = ({ label, hint, error, children, class: c = '' }) => html`<label class=${`field ${c}`}><span class="lb">${label}</span>${children}
@@ -125,6 +131,32 @@ function Stepper({ value, min, max, onChange, label }) {
 }
 const Segments = ({ options, value, onChange, label }) => html`<div class="segs" role="radiogroup" aria-label=${label}>
   ${options.map(([v, t]) => html`<button key=${v} type="button" role="radio" aria-checked=${v === value} onClick=${() => onChange(v)}>${t}</button>`)}</div>`;
+
+/** Drei-Punkte-Menü. items: [Text, Aktion, gefährlich?] */
+function Menu({ label, items }) {
+  const [open, setOpen] = useState(false), box = useRef(), btn = useRef();
+  useEffect(() => {
+    if (!open) return;
+    const list = box.current.querySelector('[role=menu]');
+    list.querySelector('button').focus({ preventScroll: true });
+    list.scrollIntoView({ block: 'nearest' });
+    const away = (e) => !box.current.contains(e.target) && setOpen(false);
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [open]);
+  const key = (e) => {
+    if (e.key === 'Escape') { setOpen(false); btn.current.focus(); }
+    if (e.key === 'Tab') setOpen(false);
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!step || !open) return;
+    e.preventDefault();
+    const all = [...box.current.querySelectorAll('[role=menuitem]')];
+    all.at((all.indexOf(document.activeElement) + step) % all.length).focus();
+  };
+  return html`<span class="menu" ref=${box} onKeyDown=${key}>
+    <button ref=${btn} type="button" class="round sm" aria-label=${label} aria-haspopup="menu" aria-expanded=${open} onClick=${() => setOpen(!open)}><${Icon} n="dots"/></button>
+    ${open && html`<div class="menu-list" role="menu" aria-label=${label}>${items.map(([text, fn, bad]) => html`<button key=${text} type="button" role="menuitem" class=${bad ? 'bad' : ''} onClick=${() => { setOpen(false); fn(); }}>${text}</button>`)}</div>`}</span>`;
+}
 
 /* ---------- Kopfzeile ---------- */
 const Shell = ({ me, back, children, narrow }) => html`
@@ -143,10 +175,10 @@ function Entry({ invite, plain, children }) {
       <img class="entry-logo" src=${LOGO} alt="Zam" width="56" height="56"/>
       ${children}
     </div></div>
-    <div class="entry-art">
+    ${invite?.image ? html`<div class="entry-art photo"><img src=${invite.image} alt=""/></div>` : html`<div class="entry-art">
       <${Court} sport="fussball">${lineup('fussball', 10).map(([x, y], i) => html`<span key=${i} class=${`spot${i < 9 ? ' filled' : ' you'}`} style=${`left:${x}%;top:${y}%`}><i>${i === 9 ? 'du' : ''}</i></span>`)}<//>
       <p class="entry-line">${invite ? html`Ein Platz<br/>ist noch frei.` : html`Zehn Leute.<br/>Ein Termin.`}</p>
-    </div>
+    </div>`}
   </div>`;
 }
 
@@ -192,17 +224,20 @@ function Login({ invite, onDone }) {
       <button type="button" class="text" onClick=${() => { setStep('mail'); setError(''); }}>Andere E-Mail</button></div><//>`;
 }
 
-/** Schneidet mittig quadratisch zu und verkleinert, bevor irgendetwas hochgeladen wird. */
-async function shrink(file) {
+/** Schneidet auf das Zielformat zu und verkleinert, bevor irgendetwas hochgeladen wird. */
+async function shrink(file, w = 320, h = 320, maxLength = 200_000) {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
   if (!bmp) throw new Error('Dieses Bild lässt sich nicht öffnen. Nimm ein JPG oder PNG.');
-  const s = Math.min(bmp.width, bmp.height), c = document.createElement('canvas');
-  c.width = c.height = 320;
+  const s = Math.min(bmp.width / w, bmp.height / h), c = document.createElement('canvas');
+  c.width = w; c.height = h;
   const x = c.getContext('2d');
-  x.fillStyle = '#fff'; x.fillRect(0, 0, 320, 320);
+  x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
   x.imageSmoothingQuality = 'high';
-  x.drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, 320, 320);
-  return c.toDataURL('image/jpeg', 0.85);
+  // Bei Hochformat etwas höher ansetzen, dort sind meistens die Gesichter.
+  x.drawImage(bmp, (bmp.width - s * w) / 2, (bmp.height - s * h) * (w > h ? 0.38 : 0.5), s * w, s * h, 0, 0, w, h);
+  let q = 0.85, url;
+  do { url = c.toDataURL('image/jpeg', q); q -= 0.1; } while (url.length > maxLength && q > 0.3);
+  return url;
 }
 function ProfileForm({ me, onDone, cta }) {
   const [name, setName] = useState(me.name ?? '');
@@ -241,13 +276,22 @@ function Profile({ me, setMe }) {
 function GroupForm({ group, onSave, cta }) {
   const [name, setName] = useState(group?.name ?? '');
   const [paypal, setPaypal] = useState(group?.paypal ? `paypal.me/${group.paypal}` : '');
+  const [whatsapp, setWhatsapp] = useState(group?.whatsapp ? whatsappUrl(group.whatsapp) : '');
+  const [image, setImage] = useState(undefined);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  return html`<form novalidate onSubmit=${async (e) => { e.preventDefault(); setBusy(true); setError(''); try { await onSave({ name, paypal }); } catch (x) { setError(x.message); } finally { setBusy(false); } }}>
+  const file = useRef(), shown = image === undefined ? group?.image : image;
+  return html`<form novalidate onSubmit=${async (e) => { e.preventDefault(); setBusy(true); setError(''); try { await onSave({ name, paypal, whatsapp }, image); } catch (x) { setError(x.message); } finally { setBusy(false); } }}>
     <${Field} label="Name der Gruppe"><input name="group" maxlength="40" autocomplete="off" placeholder="Donnerstagskicker" value=${name} onInput=${(e) => setName(e.target.value)}/><//>
+    <div class="field"><span class="lb">Gruppenbild</span>
+      <button type="button" class="cover-btn" onClick=${() => file.current.click()} aria-label=${shown ? 'Anderes Gruppenbild wählen' : 'Gruppenbild wählen'}>${shown ? html`<img src=${shown} alt="Gruppenbild"/>` : html`<${Icon} n="camera"/><span>Bild wählen</span>`}</button>
+      ${shown ? html`<span class="pic-act"><button type="button" class="text" onClick=${() => file.current.click()}>Ändern</button><button type="button" class="text" onClick=${() => setImage(null)}>Entfernen</button></span>`
+        : html`<span class="hint">Freiwillig. Erscheint auch in WhatsApp, wenn du die Gruppe teilst.</span>`}
+      <input ref=${file} type="file" name="cover" accept="image/*" hidden onChange=${async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) try { setImage(await shrink(f, 1200, 630, 390_000)); } catch (x) { toast(x.message, true); } }}/></div>
+    <${Field} label="Link eurer WhatsApp-Gruppe" hint="In WhatsApp: Gruppe öffnen, auf den Namen tippen, dann „Einladen per Link“. Den Link sehen nur Mitglieder."><input name="whatsapp" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" placeholder="chat.whatsapp.com/…" value=${whatsapp} onInput=${(e) => setWhatsapp(e.target.value)}/><//>
     <${Field} label="Dein PayPal.me-Link" hint="Hierhin zahlen die anderen. Du kannst ihn auch später eintragen."><input name="paypal" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" placeholder="paypal.me/deinname" value=${paypal} onInput=${(e) => setPaypal(e.target.value)}/><//>
     ${error && html`<p class="err" role="alert">${error}</p>`}
-    <${Button} type="submit" busy=${busy}>${cta}<//></form>`;
+    <footer><${Button} type="submit" busy=${busy}>${cta}<//></footer></form>`;
 }
 
 let opened = false; // Mit nur einer Gruppe direkt dort landen, aber nur beim Start.
@@ -257,7 +301,12 @@ function Home({ me }) {
   const [creating, setCreating] = useState(false);
   const load = () => { setFail(''); api('home').then((d) => { if (!DEMO && !opened && d.groups.length === 1) go(`/app/g/${d.groups[0].code}`, true); else setGroups(d.groups); opened = true; }).catch((e) => setFail(e.message)); };
   useEffect(load, []);
-  const create = async (v) => { const { code } = await api('createGroup', v); toast('Gruppe angelegt'); go(`/app/g/${code}`); };
+  const create = async (v, image) => {
+    const { code } = await api('createGroup', v);
+    toast('Gruppe angelegt');
+    if (image) await api('groupImage', { code, args: { image } }).catch((e) => toast(`Gruppe angelegt, aber ohne Bild. ${e.message}`, true));
+    go(`/app/g/${code}`);
+  };
   if (fail) return html`<${Shell} me=${me}><${Problem} text=${fail} retry=${load}/><//>`;
   if (!groups) return html`<${Shell} me=${me}><${Loading}/><//>`;
   if (!groups.length) return html`<${Shell} me=${me} narrow><h1 class="page">Servus, ${first(me.name)}</h1>
@@ -269,7 +318,7 @@ function Home({ me }) {
     <div class="groups">${groups.map((g) => {
       const live = g.games.filter((x) => ['open', 'booked'].includes(phase(x, g.now)));
       const act = live.map((x) => todo(g, x, me.id)).find((t) => t.hot);
-      return html`<${Link} key=${g.code} to=${`/app/g/${g.code}`} class="group"><h2>${g.name}</h2>
+      return html`<${Link} key=${g.code} to=${`/app/g/${g.code}`} class="group">${g.image && html`<img class="cover" src=${g.image} alt="" loading="lazy"/>`}<h2>${g.name}</h2>
         <${Stack} people=${g.members.map((m) => g.people[m.id])}/>
         <p class=${act ? 'flag' : 'muted'}>${act ? act.text : live.length ? plural(live.length, 'Spiel läuft', 'Spiele laufen') : 'Gerade nichts geplant'}</p><//>`;
     })}</div>
@@ -313,77 +362,120 @@ const inviteUrl = (code) => (DEMO ? `https://zamspielen.de/g/${code}` : `${locat
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); toast('Link kopiert'); } catch { prompt('Link kopieren:', text); }
 }
-function Invite({ g }) {
-  const url = inviteUrl(g.code);
-  const msg = `Spiel mit bei ${g.name}: ${url}`;
-  return html`<div class="invite"><code translate="no">${url.replace(/^https?:\/\//, '')}</code>
-    <${Button} onClick=${() => copy(url)}><${Icon} n="link"/>Link kopieren<//>
-    <a class="btn ghost" target="_blank" rel="noopener noreferrer" href=${`https://wa.me/?text=${encodeURIComponent(msg)}`}>Per WhatsApp</a></div>`;
+/** Der Text zum Link, passend zu dem, was in der Gruppe gerade ansteht. */
+function shareText(g) {
+  const live = g.games.filter((x) => ['open', 'booked'].includes(phase(x, g.now)));
+  const set = live.find((x) => x.booking && x.players.filter((p) => p.state === 'in').length < x.booking.spots);
+  if (set) {
+    const free = set.booking.spots - set.players.filter((p) => p.state === 'in').length;
+    return `Servus! Wir spielen ${SPORTS[set.sport].name} am ${dLong(set.booking.day)} um ${time(set.booking.start)} Uhr, ${set.booking.place}. ${free === 1 ? 'Ein Platz ist' : `${free} Plätze sind`} noch frei. Bist du dabei?`;
+  }
+  const poll = live.find((x) => !x.booking);
+  if (poll) return `Servus! Wir suchen einen Termin für ${SPORTS[poll.sport].name}. Trag kurz ein, wann du kannst, dann nehmen wir den Tag, an dem die meisten Zeit haben.`;
+  return `Servus! Bei „${g.name}“ machen wir aus, wann wir das nächste Mal spielen. Komm dazu, dann bist du beim nächsten Termin dabei.`;
+}
+function Invite({ g, onImage }) {
+  const url = inviteUrl(g.code), short = url.replace(/^https?:\/\//, ''), text = shareText(g), card = invitation(g.name, g.people[g.adminId].name);
+  return html`<div class="invite">
+    <div class="bubble" aria-label="So sieht deine Nachricht aus"><img src=${g.image || globalThis.ZAM_SHARE || '/app/share.jpg'} alt=${g.image ? 'Gruppenbild' : ''}/>
+      <div class="bubble-c"><b>${card.title}</b><span>${card.description}</span></div>
+      <p>${text}</p><code translate="no">${short}</code></div>
+    ${g.isAdmin && !g.image && html`<button type="button" class="text" onClick=${onImage}>Eigenes Gruppenbild verwenden</button>`}
+    <a class="btn main" target="_blank" rel="noopener noreferrer" href=${`https://wa.me/?text=${encodeURIComponent(`${text}\n\n${url}`)}`}><${WhatsApp}/>In WhatsApp teilen</a>
+    <${Button} kind="ghost" onClick=${() => copy(url)}><${Icon} n="link"/>Link kopieren<//></div>`;
 }
 
 function GroupPage({ g, me, act }) {
-  const [dlg, setDlg] = useState(null);
-  const people = g.members.map((m) => g.people[m.id]);
-  const by = (f) => g.games.filter((x) => f.includes(phase(x, g.now)));
-  // Was fest steht zuerst, dann nach Datum.
+  const [dlg, setDlg] = useState(null), [tab, setTab] = useState('games');
+  const people = g.members.map((m) => g.people[m.id]).sort((a, b) => (b.id === g.adminId) - (a.id === g.adminId));
+  const by = (...f) => g.games.filter((x) => f.includes(phase(x, g.now)));
   const sortKey = (x) => (x.booking ? `${x.booking.day}T${x.booking.start}` : x.days[0]);
-  const live = by(['open', 'booked']).sort((a, b) => !a.booking - !b.booking || sortKey(a).localeCompare(sortKey(b)));
-  const past = by(['played', 'off', 'expired']).sort((a, b) => sortKey(b).localeCompare(sortKey(a)));
-  const close = () => setDlg(null);
+  const up = (a, b) => sortKey(a).localeCompare(sortKey(b));
+  const sections = [['Steht fest', by('booked').sort(up)], ['Termin gesucht', by('open').sort(up)], ['Vorbei', by('played', 'off', 'expired').sort(up).reverse()]].filter(([, x]) => x.length);
+  const live = by('booked', 'open').length, close = () => setDlg(null), settings = () => setDlg({ t: 'settings' });
+  const save = async (v, image) => { await act('settings', v); if (image !== undefined) await act('image', { image }); close(); toast('Gespeichert'); };
+  const tabBtn = (id, label, n) => html`<button type="button" role="tab" id=${`tab-${id}`} aria-controls=${`pane-${id}`} aria-selected=${tab === id} onClick=${() => setTab(id)}>${label}<span>${n}</span></button>`;
   return html`<${Shell} me=${me} back=${{ to: '/app', label: 'Alle Gruppen' }}>
-    <div class="head"><h1 class="page big">${g.name}</h1>
-      ${g.isAdmin && live.length > 0 && html`<${Button} onClick=${() => setDlg({ t: 'new' })}><${Icon} n="plus"/>Spiel ansetzen<//>`}</div>
-    <div class="cols">
-      <div class="col-main">
-        ${g.isAdmin && people.length === 1 && html`<section class="panel pad start"><h2>Hol deine Leute rein</h2><p class="lead">Schick den Link in euren Chat. Wer ihn öffnet, meldet sich an und ist in der Gruppe.</p><${Invite} g=${g}/></section>`}
-        ${live.map((x, i) => html`<${GameCard} key=${x.id} g=${g} game=${x} me=${me} lead=${i === 0}/>`)}
-        ${!live.length && html`<section class="none"><${Court} sport="fussball"/><div><h2>Kein Spiel geplant</h2>
+    ${g.image && html`<img class="cover hero" src=${g.image} alt=""/>`}
+    <div class="g-head"><div><h1 class="page">${g.name}</h1><p class="muted">${g.isAdmin ? 'Du bist Admin' : `Admin ist ${g.people[g.adminId].name}`}</p></div>
+      ${g.isAdmin && html`<button type="button" class="round" aria-label="Gruppe bearbeiten" title="Gruppe bearbeiten" onClick=${settings}><${Icon} n="gear"/></button>`}</div>
+    <div class="g-acts">
+      ${g.whatsapp ? html`<a class="btn ghost sm" target="_blank" rel="noopener noreferrer" href=${whatsappUrl(g.whatsapp)} onClick=${(e) => { if (DEMO) { e.preventDefault(); toast('Hier öffnet sich eure WhatsApp-Gruppe'); } }}><${WhatsApp}/>WhatsApp-Gruppe</a>`
+        : g.isAdmin && html`<${Button} kind="ghost sm" onClick=${settings}><${WhatsApp}/>WhatsApp verknüpfen<//>`}
+      <${Button} kind="ghost sm" onClick=${() => setDlg({ t: 'invite' })}><${Icon} n="plus"/>Einladen<//></div>
+    <div class="tabs" role="tablist">${tabBtn('games', 'Spiele', live)}${tabBtn('people', 'Leute', people.length)}</div>
+    <div class="cols group-cols" data-tab=${tab}>
+      <div class="col-main" id="pane-games" role="tabpanel" aria-labelledby="tab-games">
+        ${g.isAdmin && live > 0 && html`<${Button} class="new-game" onClick=${() => setDlg({ t: 'new' })}><${Icon} n="plus"/>Spiel ansetzen<//>`}
+        ${!live && html`<section class="none"><${Court} sport="fussball"/><div><h2>Kein Spiel geplant</h2>
           <p>${g.isAdmin ? 'Setz eins an. Alle tragen ein, wann sie können, und Zam sucht den besten Termin.' : `Sobald ${first(g.people[g.adminId].name)} eins ansetzt, bekommst du eine Mail.`}</p>
           ${g.isAdmin && html`<${Button} kind="mint" onClick=${() => setDlg({ t: 'new' })}>Spiel ansetzen<//>`}</div></section>`}
-        ${past.length > 0 && html`<section class="past"><h2>Vorbei</h2><ul>${past.map((x) => { const t = todo(g, x, me.id); return html`<li key=${x.id}><${Link} to=${`/app/g/${g.code}/${x.id}`}>
-          <b>${SPORTS[x.sport].name}</b><span>${x.booking ? dMid(x.booking.day) : `${dMid(x.days[0])} bis ${dMid(x.days.at(-1))}`}</span><span class=${t.hot ? 'flag' : 'muted'}>${t.text}</span><//></li>`; })}</ul></section>`}
+        ${sections.map(([title, games]) => html`<section key=${title} class=${`games${title === 'Vorbei' ? ' past' : ''}`}><h2>${title}</h2><ul class="panel">${games.map((x) => html`<li key=${x.id}><${GameRow} g=${g} game=${x} me=${me}/></li>`)}</ul></section>`)}
       </div>
-      <aside class="col-side">
-        <section class="panel"><div class="side-head"><h2>${plural(people.length, 'Person', 'Leute')}</h2>
-          ${g.isAdmin && html`<button type="button" class="round" aria-label="Gruppe bearbeiten" title="Gruppe bearbeiten" onClick=${() => setDlg({ t: 'settings' })}><${Icon} n="gear"/></button>`}</div>
-          <button type="button" class="add" onClick=${() => setDlg({ t: 'invite' })}><${Icon} n="plus"/>Leute einladen</button>
+      <aside class="col-side" id="pane-people" role="tabpanel" aria-labelledby="tab-people">
+        <section class="panel"><div class="side-head"><h2>${plural(people.length, 'Person', 'Leute')}</h2></div>
           <ul class="people">${people.map((p) => html`<li key=${p.id}><${Avatar} p=${p}/><span class="nm">${p.name}</span>
-            ${p.id === g.adminId && html`<span class="muted">Admin</span>`}</li>`)}</ul></section>
-        ${g.isAdmin && html`<p class="paypal">${g.paypal ? html`Geld geht an <b translate="no">paypal.me/${g.paypal}</b>` : html`Es fehlt noch dein PayPal-Link. `}<button type="button" class="text" onClick=${() => setDlg({ t: 'settings' })}>${g.paypal ? 'Ändern' : 'Eintragen'}</button></p>`}
+            ${p.id === g.adminId ? html`<span class="tag">Admin</span>` : g.isAdmin && html`<${Menu} label=${`Optionen für ${p.name}`} items=${[['Zum Admin ernennen', () => setDlg({ t: 'promote', p })], ['Rauswerfen', () => setDlg({ t: 'kick', p }), true]]}/>`}</li>`)}</ul>
+          <button type="button" class="add" onClick=${() => setDlg({ t: 'invite' })}><${Icon} n="plus"/>Leute einladen</button></section>
+        ${g.isAdmin && html`<p class="paypal">${g.paypal ? html`Geld geht an <b translate="no">paypal.me/${g.paypal}</b>` : html`Es fehlt noch dein PayPal-Link. `}<button type="button" class="text" onClick=${settings}>${g.paypal ? 'Ändern' : 'Eintragen'}</button></p>`}
         ${!g.isAdmin && html`<p class="paypal"><button type="button" class="text" onClick=${() => setDlg({ t: 'leave' })}>Gruppe verlassen</button></p>`}
       </aside>
     </div>
-    ${dlg?.t === 'invite' && html`<${Dialog} title="Leute einladen" onClose=${close}><p class="lead">Wer diesen Link öffnet, kann der Gruppe beitreten.</p><${Invite} g=${g}/><//>`}
-    ${dlg?.t === 'settings' && html`<${Dialog} title="Gruppe bearbeiten" onClose=${close}><${GroupForm} group=${g} cta="Speichern" onSave=${async (v) => { await act('settings', v); close(); toast('Gespeichert'); }}/>
-      ${people.length > 1 && html`<details class="kick"><summary>Jemanden entfernen</summary><ul class="people">${people.filter((p) => p.id !== g.adminId).map((p) => html`<li key=${p.id}><${Avatar} p=${p}/><span class="nm">${p.name}</span><button type="button" class="text" aria-label=${`${p.name} entfernen`} onClick=${() => setDlg({ t: 'kick', p })}>Entfernen</button></li>`)}</ul></details>`}<//>`}
+    ${dlg?.t === 'invite' && html`<${Dialog} title="Leute einladen" onClose=${close}><${Invite} g=${g} onImage=${settings}/><//>`}
+    ${dlg?.t === 'settings' && html`<${Dialog} title="Gruppe bearbeiten" onClose=${close}><${GroupForm} group=${g} cta="Speichern" onSave=${save}/><//>`}
     ${dlg?.t === 'new' && html`<${Dialog} wide title="Spiel ansetzen" onClose=${close}><${NewGame} g=${g} onSave=${async (v) => { const r = await act('createGame', v); toast('Angesetzt. Alle bekommen eine Mail'); go(`/app/g/${g.code}/${r.id}`); }}/><//>`}
-    ${dlg?.t === 'kick' && html`<${Confirm} title=${`${first(dlg.p.name)} entfernen?`} text="Die Person verliert den Zugang und wird aus kommenden Spielen ausgetragen. Über den Einladungslink kommt sie nicht mehr rein." yes="Entfernen" onYes=${() => act('kick', { uid: dlg.p.id })} onClose=${close}/>`}
+    ${dlg?.t === 'kick' && html`<${Confirm} title=${`${first(dlg.p.name)} rauswerfen?`} text=${`Die Person verliert den Zugang und wird aus kommenden Spielen ausgetragen. Über den Einladungslink kommt sie nicht mehr rein.${g.whatsapp ? ' Aus der WhatsApp-Gruppe musst du sie dort selbst entfernen.' : ''}`} yes="Rauswerfen" onYes=${() => act('kick', { uid: dlg.p.id })} onClose=${close}/>`}
+    ${dlg?.t === 'promote' && html`<${Confirm} kind="main" title=${`${first(dlg.p.name)} zum Admin ernennen?`} text=${`Es gibt immer nur einen Admin. ${first(dlg.p.name)} setzt dann die Spiele an und trägt den eigenen PayPal-Link ein. Du bleibst als Mitglied dabei und kannst das nicht selbst zurücknehmen.`} yes="Ernennen" onYes=${async () => { await act('promote', { uid: dlg.p.id }); toast(`${first(dlg.p.name)} ist jetzt Admin`); }} onClose=${close}/>`}
     ${dlg?.t === 'leave' && html`<${Confirm} title="Gruppe verlassen?" text="Du wirst aus allen kommenden Spielen ausgetragen. Mit dem Einladungslink kannst du später wiederkommen." yes="Verlassen" onYes=${async () => { await act('leave'); go('/app'); }} onClose=${close}/>`}
   <//>`;
 }
 
-function GameCard({ g, game, me, lead }) {
-  const b = game.booking, t = todo(g, game, me.id), to = `/app/g/${g.code}/${game.id}`;
-  const top = !b && suggest(game, g.now, 1)[0];
-  const inn = game.players.filter((p) => p.state === 'in');
-  return html`<${Link} to=${to} class=${`game${b ? ' set' : ''}${lead ? ' lead-game' : ''}`}>
-    <div class="game-t"><p class="game-s">${SPORTS[game.sport].name}${(b?.place || game.place) && html`<span>${b?.place || game.place}</span>`}</p>
-      <h2>${b ? html`${dMid(b.day)}<br/>${time(b.start)} Uhr` : html`Termin wird<br/>gesucht`}</h2>
-      ${!b && html`<p class="game-n">${top ? html`Vorne liegt <b>${dMid(top.day)}, ${time(top.start)} Uhr</b> mit ${plural(top.who.length, 'Person', 'Leuten')}` : `Zwischen ${dMid(game.days[0])} und ${dMid(game.days.at(-1))}`}</p>`}
-      <p class=${t.hot ? 'flag' : 'game-f'}>${t.text}</p></div>
-    <${Pitch} g=${g} sport=${game.sport} spots=${b?.spots ?? game.spots} ids=${b ? inn.map((p) => p.id) : (top?.who ?? []).slice(0, game.spots)} ghost=${!b} small/>
-  <//>`;
+/** Eine Zeile je Spiel: Datum links, was ansteht rechts darunter. */
+function GameRow({ g, game, me }) {
+  const b = game.booking, t = todo(g, game, me.id), top = !b && game.status === 'open' && suggest(game, g.now, 1)[0];
+  const place = b?.place || game.place, inn = game.players.filter((p) => p.state === 'in').length;
+  const range = game.days.length > 1 ? `${dMid(game.days[0])} bis ${dMid(game.days.at(-1))}` : dMid(game.days[0]);
+  return html`<${Link} to=${`/app/g/${g.code}/${game.id}`} class="g-row">
+    ${b ? html`<span class="tile"><i>${dWeekday(b.day)}</i><b>${Number(b.day.slice(8))}</b><i>${dMonth(b.day).replace('.', '')}</i></span>` : html`<span class="tile open"><b>?</b></span>`}
+    <span class="g-row-t"><b>${SPORTS[game.sport].name}${b ? `, ${time(b.start)} Uhr` : ''}</b>
+      ${b ? html`<span>${place}</span><span>${inn} von ${b.spots} dabei</span>` : html`<span>${top ? `Vorne: ${dMid(top.day)}, ${time(top.start)} Uhr mit ${plural(top.who.length, 'Person', 'Leuten')}` : range}</span>`}
+      <span class=${t.hot ? 'flag' : 'tag'}>${t.text}</span></span>
+    <${Icon} n="next"/><//>`;
 }
 
 /** Aufstellung: jeder Platz ein Punkt auf dem Feld. */
-function Pitch({ g, sport, spots, ids, ghost, small, mark, me }) {
+function Pitch({ g, sport, spots, ids, mark, me }) {
   const pos = useMemo(() => lineup(sport, spots), [sport, spots]);
-  return html`<div class=${`pitch${small ? ' small' : ''}${spots > 12 ? ' many' : ''}${ghost ? ' ghost' : ''}`} role="img" aria-label=${ids.length ? `${ids.length} von ${spots} Plätzen: ${list(ids.map((i) => g.people[i].name))}` : `${spots} freie Plätze`}>
+  return html`<div class=${`pitch${spots > 12 ? ' many' : ''}`} role="img" aria-label=${ids.length ? `${ids.length} von ${spots} Plätzen: ${list(ids.map((i) => g.people[i].name))}` : `${spots} freie Plätze`}>
     <${Court} sport=${sport}>${pos.map(([x, y], i) => { const p = g.people[ids[i]]; return html`<span key=${i} class=${`spot${p ? ' filled' : ''}`} style=${`left:${x}%;top:${y}%`}>
-      ${p ? html`<${Avatar} p=${p} size=${0}/>${mark?.(p.id) && html`<span class=${`mk ${mark(p.id)}`}></span>`}${!small && html`<b>${p.id === me ? 'Du' : first(p.name)}</b>`}` : html`<i></i>`}</span>`; })}<//></div>`;
+      ${p ? html`<${Avatar} p=${p} size=${0}/>${mark?.(p.id) && html`<span class=${`mk ${mark(p.id)}`}></span>`}<b>${p.id === me ? 'Du' : first(p.name)}</b>` : html`<i></i>`}</span>`; })}<//></div>`;
 }
 
 /* ---------- Spiel ansetzen ---------- */
+/** Startdatum über den Kalender des Geräts, darunter die 14 Tage ab dort zum An- und Abwählen. */
+function DayPicker({ value, onChange, today }) {
+  const [start, setStart] = useState(value[0] ?? addDays(today, 1)), last = addDays(today, 365);
+  const jump = (v) => {
+    if (!v || v < today || v > last) return;
+    setStart(v);
+    onChange(Array.from({ length: 7 }, (_, i) => addDays(v, i)));
+  };
+  return html`<div class="picker">
+    <${Field} label="Ab welchem Tag?"><span class="date"><input type="date" name="from" value=${start} min=${today} max=${last} onChange=${(e) => jump(e.target.value)}/><${Icon} n="cal"/></span><//>
+    <fieldset><legend class="lb">Welche Tage kommen infrage?</legend><div class="days">${Array.from({ length: 14 }, (_, i) => addDays(start, i)).map((d) => html`<label key=${d}><input type="checkbox" checked=${value.includes(d)} onChange=${() => onChange(value.includes(d) ? value.filter((x) => x !== d) : [...value, d].sort())}/><span>${dWeekday(d)}<b>${dDate(d)}</b></span></label>`)}</div></fieldset></div>`;
+}
+function EditDays({ g, game, onSave }) {
+  const today = g.now.slice(0, 10), keep = game.days.filter((d) => d >= today);
+  const [days, setDays] = useState(keep.length ? keep : Array.from({ length: 7 }, (_, i) => addDays(today, i + 1)));
+  const [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const lost = Object.values(game.avail).some((a) => a.cells.some((c) => !days.includes(c.slice(0, 10))));
+  return html`<form novalidate onSubmit=${async (e) => { e.preventDefault(); setBusy(true); setError(''); try { await onSave(days); } catch (x) { setError(x.message); setBusy(false); } }}>
+    <${DayPicker} value=${days} onChange=${setDays} today=${today}/>
+    ${lost && html`<p class="hint">Zeiten, die Leute schon an gestrichenen Tagen eingetragen haben, fallen weg.</p>`}
+    ${error && html`<p class="err" role="alert">${error}</p>`}
+    <footer><${Button} type="submit" busy=${busy}>Tage übernehmen<//></footer></form>`;
+}
+
 function NewGame({ g, onSave }) {
   const last = g.games.at(-1), today = g.now.slice(0, 10);
   const [f, setF] = useState(() => ({
@@ -392,18 +484,17 @@ function NewGame({ g, onSave }) {
   }));
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const set = (p) => setF((x) => ({ ...x, ...p }));
-  const all = Array.from({ length: 14 }, (_, i) => addDays(today, i + 1));
   return html`<form novalidate onSubmit=${async (e) => { e.preventDefault(); setBusy(true); setError(''); try { await onSave(f); } catch (x) { setError(x.message); setBusy(false); } }}>
     <fieldset><legend class="lb">Sportart</legend><div class="sports">${Object.entries(SPORTS).map(([k, s]) => html`<label key=${k}><input type="radio" name="sport" checked=${f.sport === k} onChange=${() => set({ sport: k, spots: s.spots, minutes: s.minutes })}/>
       <${Court} sport=${k}/><span>${s.name.replace('volley', '\u00ADvolley')}</span></label>`)}</div></fieldset>
-    <fieldset><legend class="lb">Welche Tage kommen infrage?</legend><div class="days">${all.map((d) => html`<label key=${d}><input type="checkbox" checked=${f.days.includes(d)} onChange=${() => set({ days: f.days.includes(d) ? f.days.filter((x) => x !== d) : [...f.days, d].sort() })}/><span>${dWeekday(d)}<b>${dDate(d)}</b></span></label>`)}</div></fieldset>
+    <${DayPicker} value=${f.days} onChange=${(days) => set({ days })} today=${today}/>
     <div class="row2">
       <fieldset><legend class="lb">Uhrzeit</legend><div class="range">
         <select aria-label="Frühestens" value=${f.from} onChange=${(e) => { const v = +e.target.value; set({ from: v, to: Math.max(f.to, v + 2 > 24 ? 24 : v + 2) }); }}>${Array.from({ length: 17 }, (_, i) => i + 6).map((h) => html`<option key=${h} value=${h}>${h} Uhr</option>`)}</select><span>bis</span>
         <select aria-label="Spätestens" value=${f.to} onChange=${(e) => set({ to: +e.target.value })}>${Array.from({ length: 24 - f.from }, (_, i) => f.from + 1 + i).map((h) => html`<option key=${h} value=${h}>${h} Uhr</option>`)}</select></div></fieldset>
       <fieldset><legend class="lb">Spieldauer in Minuten</legend><${Segments} label="Spieldauer" options=${DURATIONS.map((m) => [m, `${m}`])} value=${f.minutes} onChange=${(minutes) => set({ minutes })}/></fieldset></div>
     <div class="row2"><fieldset><legend class="lb">Leute auf dem Platz</legend><${Stepper} label="Leute" value=${f.spots} min=${2} max=${30} onChange=${(spots) => set({ spots })}/></fieldset>
-      <${Field} label="Ort, falls schon klar"><input name="place" autocomplete="off" maxlength="80" placeholder="Soccerhalle Fröttmaning" value=${f.place} onInput=${(e) => set({ place: e.target.value })}/><//></div>
+      <${Field} label="Ort, falls schon klar"><input name="place" autocomplete="off" maxlength="80" placeholder=${VENUES[f.sport]?.name ?? 'Halle oder Platz'} value=${f.place} onInput=${(e) => set({ place: e.target.value })}/><//></div>
     ${error && html`<p class="err" role="alert">${error}</p>`}
     <footer><${Button} type="submit" busy=${busy}>Zeiten abfragen<//></footer></form>`;
 }
@@ -492,7 +583,7 @@ function OpenGame({ g, game, me, act, setDlg }) {
   const best = pick && top[0] && pick.day === top[0].day && pick.start === top[0].start;
   return html`<div class="cols open">
     <section class="panel pad col-main"><h2>Wann kannst du?</h2><p class="lead">Wisch über die Stunden, in denen du Zeit hast.</p>
-      <${Paint} game=${game} uid=${me.id} now=${g.now} onSave=${(cells, none) => act('avail', { game: game.id, cells, none })}/></section>
+      <${Paint} key=${game.days.join()} game=${game} uid=${me.id} now=${g.now} onSave=${(cells, none) => act('avail', { game: game.id, cells, none })}/></section>
     <section class="col-side best"><div class="best-top">
       ${pick ? html`<p>${best ? 'Zam schlägt vor' : 'Dein ausgewählter Termin'}</p><h2>${dMid(pick.day)}<br/>${time(pick.start)} Uhr</h2>
         <div class="fill" role="img" aria-label=${`${who.length} von ${game.spots} Leuten`}>${Array.from({ length: Math.min(game.spots, 30) }, (_, i) => html`<i key=${i} class=${i < who.length ? 'on' : ''}></i>`)}</div>
@@ -502,13 +593,39 @@ function OpenGame({ g, game, me, act, setDlg }) {
         ${g.isAdmin && html`<${Button} kind="mint" onClick=${() => setDlg({ t: 'book', pick })}>Diesen Termin buchen<//>`}
         ${top.length > 1 && html`<div class="alts"><p>Auch möglich</p>${top.filter((s) => s.day !== pick.day || s.start !== pick.start).slice(0, 2).map((s) => html`<button key=${s.day} type="button" onClick=${() => setOwn(s)}><span>${dMid(s.day)}, ${time(s.start)} Uhr</span><b>${s.who.length}</b></button>`)}</div>`}`
         : html`<p>Zam sucht</p><h2>Noch keine<br/>Zeiten da</h2><p class="best-n">Sobald die Ersten eintragen, wann sie können, steht hier der beste Termin.</p>`}
-    </div></section>
+    </div>${VENUES[game.sport] && (!game.place || game.place === VENUES[game.sport].name) && html`<${Venue} sport=${game.sport} admin=${g.isAdmin} when=${pick}/>`}</section>
     <section class="panel pad col-main"><h2>Alle zusammen</h2><p class="lead">Je dunkler, desto mehr Leute können. Tipp auf eine Stunde, um den Termin zu prüfen.</p>
       <${Heat} g=${g} game=${game} pick=${pick} onPick=${(day, start) => setOwn({ day, start })}/></section>
     <section class="col-side panel answers"><div class="side-head"><h2>${answered.length} von ${g.members.length} haben geantwortet</h2></div>
       ${miss.length > 0 ? html`<ul class="people">${miss.map((i) => html`<li key=${i}><${Avatar} p=${g.people[i]}/><span class="nm">${g.people[i].name}</span><span class="muted">fehlt</span></li>`)}</ul>
-        ${g.isAdmin && html`<button type="button" class="add" disabled=${busy} onClick=${() => run(1, async () => { await act('remind', { game: game.id }); toast('Erinnerung verschickt'); })}>Per Mail erinnern</button>`}` : html`<p class="side-p">Alle sind durch.</p>`}
+        ${g.isAdmin && html`<button type="button" class="add" disabled=${busy} onClick=${() => run(1, async () => { await act('remind', { game: game.id }); toast('Erinnerung verschickt'); })}>Per Mail erinnern</button>`}` : html`<p class="side-p">${answered.length === g.members.length ? 'Alle sind durch.' : g.isAdmin ? 'Nur du fehlst noch.' : `Nur ${first(g.people[g.adminId].name)} fehlt noch.`}</p>`}
       </section></div>`;
+}
+
+/** Halle zum Buchen. Das Bild ist gezeichnet, bis es ein Foto mit Freigabe gibt. */
+function Venue({ sport, admin, when }) {
+  const v = VENUES[sport];
+  return html`<div class="panel venue"><div class="venue-art">${v.image ? html`<img src=${v.image} alt=${v.name}/>` : html`<${Court} sport=${sport}/>`}</div>
+    <div class="venue-t"><h2>${v.name}</h2><p>${admin ? when ? `Schau, ob am ${dMid(when.day)} um ${time(when.start)} Uhr ein Platz frei ist, und buch ihn dort.` : 'Hier kannst du den Platz buchen, sobald der Termin steht.' : 'Der Vorschlag für die Halle. Gebucht ist noch nichts.'}</p>
+    <a class="btn ghost" target="_blank" rel="noopener noreferrer" href=${v.url}>${admin ? 'Platz in der SoccArena buchen' : 'Halle ansehen'}</a></div></div>`;
+}
+
+function Resize({ g, game, onSave }) {
+  const b = game.booking, inn = game.players.filter((p) => p.state === 'in').length;
+  const [spots, setSpots] = useState(b?.spots ?? game.spots), [own, setOwn] = useState(null);
+  const [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const locked = b && game.players.some((p) => p.id !== host(g, game) && p.pay !== 'open');
+  const auto = !b ? 0 : spots === b.spots ? b.price : pricePerPerson(b.cost, b.margin, spots);
+  const price = !b || locked ? b?.price : own === null ? auto : parseEuro(own) || 0, rest = b && price * spots - b.cost;
+  return html`<form novalidate onSubmit=${async (e) => { e.preventDefault(); setBusy(true); setError(''); try { await onSave({ spots, price }); } catch (x) { setError(x.message); setBusy(false); } }}>
+    <div class="field"><span class="lb">Leute auf dem Platz</span><${Stepper} label="Leute" value=${spots} min=${b ? Math.max(2, inn) : 2} max=${30} onChange=${(v) => { setSpots(v); setOwn(null); }}/>
+      ${b && html`<span class="hint">${inn} sind schon dabei. Für weniger Plätze trag zuerst jemanden aus.</span>`}</div>
+    ${b && (b.cost > 0 || b.price > 0) && html`<div class="price"><div class="sum bare">${locked ? html`<p><b>Der Preis bleibt bei ${euro(b.price)}</b>, weil schon jemand gezahlt hat.</p>`
+      : html`<label><span>Pro Person</span><span class="unit big"><input aria-label="Preis pro Person" inputmode="decimal" autocomplete="off" value=${own ?? centsInput(auto)} onInput=${(e) => setOwn(e.target.value)}/><i>€</i></span></label>`}
+      <p>${spots} mal ${euro(price)} sind ${euro(price * spots)}.<br/><b class=${rest < 0 ? 'neg' : ''}>${rest < 0 ? `Dir fehlen ${euro(-rest)}.` : `Dir bleiben ${euro(rest)}.`}</b></p></div>
+      ${price !== b.price && html`<p class="hint">Alle, die dabei sind, bekommen eine Mail mit dem neuen Preis.</p>`}</div>`}
+    ${error && html`<p class="err" role="alert">${error}</p>`}
+    <footer><${Button} type="submit" busy=${busy}>Übernehmen<//></footer></form>`;
 }
 
 function BookForm({ g, game, pick, onSave }) {
@@ -516,7 +633,7 @@ function BookForm({ g, game, pick, onSave }) {
   const initial = () => {
     const kick = `${pick.day}T${pick.start}`, day = `${addDays(pick.day, -1)}T18:00`;
     const soon = day > addMinutes(g.now, 60) ? day : min(addMinutes(kick, -60), kick);
-    return { day: pick.day, start: pick.start, minutes: game.minutes, place: game.place, cost: '', margin: DEFAULT_MARGIN, spots: Math.min(game.spots, Math.max(2, available(game, pick.day, pick.start).length)), price: null, payBy: soon > g.now ? soon : kick, cancelUntil: soon > g.now ? soon : kick };
+    return { day: pick.day, start: pick.start, minutes: game.minutes, place: game.place || VENUES[game.sport]?.name || '', cost: '', margin: DEFAULT_MARGIN, spots: Math.min(game.spots, Math.max(2, available(game, pick.day, pick.start).length)), price: null, payBy: soon > g.now ? soon : kick, cancelUntil: soon > g.now ? soon : kick };
   };
   const [f, setF] = useState(initial), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const set = (p) => setF((x) => ({ ...x, ...p }));
@@ -529,12 +646,12 @@ function BookForm({ g, game, pick, onSave }) {
     try { await onSave({ ...f, cost, price, payBy: f.payBy, cancelUntil: f.cancelUntil }); } catch (x) { setError(x.message); setBusy(false); }
   };
   return html`<form novalidate onSubmit=${submit}>
-    <p class="lead">Buch den Platz zuerst bei der Halle. Trag dann hier ein, was ausgemacht ist.</p>
+    <p class="lead">Buch den Platz zuerst bei der Halle. Trag dann hier ein, was ausgemacht ist.${VENUES[game.sport] && html` <a target="_blank" rel="noopener noreferrer" href=${VENUES[game.sport].url}>${VENUES[game.sport].name} öffnen</a>`}</p>
     <div class="row3"><${Field} label="Tag"><input type="date" value=${f.day} min=${g.now.slice(0, 10)} onInput=${(e) => set({ day: e.target.value })}/><//>
       <${Field} label="Anpfiff"><input type="time" value=${f.start} onInput=${(e) => set({ start: e.target.value })}/><//>
       <${Field} label="Dauer"><select value=${f.minutes} onChange=${(e) => set({ minutes: +e.target.value })}>${[...new Set([60, 90, 120, game.minutes])].sort((a, b) => a - b).map((m) => html`<option key=${m} value=${m}>${hours(m)}</option>`)}</select><//></div>
     <p class=${`avail-n${can < f.spots ? ' few' : ''}`}>${can >= f.spots ? `Zu dieser Zeit können ${can} Leute.` : `Zu dieser Zeit ${can === 1 ? 'kann 1 Person' : `können ${can} Leute`}, du planst mit ${f.spots}.`}</p>
-    <${Field} label="Ort"><input name="place" autocomplete="off" maxlength="80" placeholder="Soccerhalle Fröttmaning, Platz 2" value=${f.place} onInput=${(e) => set({ place: e.target.value })}/><//>
+    <${Field} label="Ort"><input name="place" autocomplete="off" maxlength="80" placeholder="Halle, Platz 2" value=${f.place} onInput=${(e) => set({ place: e.target.value })}/><//>
     <div class="price"><div class="row3">
       <${Field} label="Platz kostet"><span class="unit"><input inputmode="decimal" autocomplete="off" placeholder="80,00" value=${f.cost} onInput=${(e) => set({ cost: e.target.value, price: null })}/><i>€</i></span><//>
       <${Field} label="Deine Marge"><span class="unit"><input type="number" inputmode="numeric" min="0" max="100" value=${f.margin} onInput=${(e) => set({ margin: Math.min(100, Math.max(0, Math.round(+e.target.value || 0))), price: null })}/><i>%</i></span><//>
@@ -564,6 +681,13 @@ function Ticket({ g, game, me, act, setDlg }) {
   const [busy, run] = useBusy();
   const started = `${b.day}T${b.start}` <= g.now, free = b.spots - game.players.filter((x) => x.state === 'in').length;
   const go2 = (k, a, args, msg) => run(k, async () => { await act(a, { game: game.id, ...args }); msg && toast(msg); });
+  // PayPal.me meldet nichts zurück. Darum fragen wir nach, sobald die Person wieder in der App ist.
+  const sent = useRef(false);
+  useEffect(() => {
+    const back = () => { if (sent.current && document.visibilityState === 'visible') { sent.current = false; setDlg({ t: 'paid' }); } };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
   const owes = p && b.price > 0 && p.pay !== 'paid' && (p.state === 'in' || p.late) && !g.isAdmin;
   const cancel = p && p.state !== 'out' && !started && html`<button type="button" class="text quiet" onClick=${() => setDlg({ t: 'cancel' })}>${p.state === 'wait' ? 'Von der Warteliste streichen' : 'Absagen'}</button>`;
 
@@ -574,10 +698,11 @@ function Ticket({ g, game, me, act, setDlg }) {
   if (p.state === 'wait') return html`<section class="ticket"><h2>Warteliste</h2><p>Sobald jemand absagt, rückst du nach und bekommst eine Mail. Zahlen musst du noch nichts.</p>${cancel}</section>`;
 
   return html`<section class=${`ticket${owes && p.pay === 'open' ? ' due' : ''}`}>
+    ${!owes && p.state === 'in' && b.price > 0 && !g.isAdmin && html`<p class="ok"><${Icon} n="check"/>Zahlung bestätigt</p>`}
     ${owes ? p.pay === 'open' ? html`
         <p class="t-label">${p.late ? 'Zu spät abgesagt, noch offen' : 'Dein Anteil'}</p><p class="amount">${euro(b.price)}</p>
         <p>${p.late ? 'Springt jemand für dich ein, musst du nichts zahlen.' : html`Bitte bis <b>${at(b.payBy)}</b> an ${admin}.`}</p>
-        <a class="btn main" target="_blank" rel="noopener noreferrer" href=${paypalUrl(g.paypal, b.price)} onClick=${(e) => { if (DEMO) { e.preventDefault(); toast(`Hier öffnet sich PayPal mit ${euro(b.price)}`); } }}>Mit PayPal zahlen</a>
+        <a class="btn paypal-btn" target="_blank" rel="noopener noreferrer" href=${paypalUrl(g.paypal, b.price)} onClick=${(e) => { if (DEMO) { e.preventDefault(); toast(`Hier öffnet sich PayPal mit ${euro(b.price)}`); setDlg({ t: 'paid' }); } else sent.current = true; }}><${PayPal}/>Mit PayPal zahlen</a>
         <${Button} kind="ghost" busy=${busy} onClick=${() => go2(1, 'claim', {}, `${admin} prüft deine Zahlung`)}>Ich hab gezahlt<//>`
       : html`<h2>Zahlung gemeldet</h2><p>${admin} schaut nach, ob ${euro(b.price)} angekommen sind.</p><button type="button" class="text" disabled=${busy} onClick=${() => go2(1, 'claim', { undo: true })}>Doch noch nicht gezahlt</button>`
       : html`<h2>${p.late ? 'Zu spät abgesagt' : started ? 'Du warst dabei' : 'Du bist dabei'}</h2><p>${p.late ? 'Springt jemand für dich ein, bekommst du dein Geld zurück.' : g.isAdmin ? 'Als Admin zahlst du nichts über PayPal.' : b.price ? `${euro(b.price)} sind bei ${admin} angekommen.` : 'Kostet nichts.'}</p>`}
@@ -587,7 +712,7 @@ function Ticket({ g, game, me, act, setDlg }) {
 const PAY = { open: 'offen', claimed: 'gemeldet', paid: 'bezahlt' };
 function Till({ g, game, act, setDlg }) {
   const t = till(g, game), b = game.booking, [busy, run] = useBusy(), ph = phase(game, g.now), [edit, setEdit] = useState(false);
-  const rows = game.players.filter((p) => p.id !== g.adminId && (p.state === 'in' || p.late || p.refund));
+  const rows = game.players.filter((p) => p.id !== host(g, game) && (p.state === 'in' || p.late || p.refund));
   const rank2 = (p) => (p.refund === 'due' ? 0 : p.pay === 'claimed' ? 1 : p.pay === 'open' ? 2 : 3);
   rows.sort((a, c) => rank2(a) - rank2(c));
   const open = missing(g, game, g.now).length;
@@ -602,6 +727,7 @@ function Till({ g, game, act, setDlg }) {
         : b.price > 0 && ph !== 'off' && (p.pay === 'claimed' ? html`<${Button} kind="sm sun" busy=${busy === p.id} onClick=${() => doit(p, 'paid')}>Ist da<//>`
         : html`<button type="button" class=${`tick${p.pay === 'paid' ? ' on' : ''}`} aria-pressed=${p.pay === 'paid'} aria-label=${`${w.name} hat bezahlt`} title=${p.pay === 'paid' ? 'Bezahlt' : 'Als bezahlt markieren'} disabled=${busy === p.id} onClick=${() => doit(p, 'paid', { undo: p.pay === 'paid' })}><${Icon} n="check"/></button>`)}</li>`; })}
       ${!rows.length && html`<li class="muted">Noch niemand außer dir.</li>`}</ul>
+    ${b.price > 0 && ph !== 'off' && g.paypal && html`<a class="add" target="_blank" rel="noopener noreferrer" href=${paypalUrl(g.paypal, b.price)} onClick=${(e) => { if (DEMO) { e.preventDefault(); toast(`Hier öffnet sich PayPal mit ${euro(b.price)}`); } }}><${PayPal}/><span>Zahlungslink ansehen<small>paypal.me/${g.paypal}, ${euro(b.price)}</small></span></a>`}
     ${open > 0 && html`<button type="button" class="add" disabled=${busy} onClick=${() => run('r', async () => { await act('remind', { game: game.id }); toast('Erinnerung verschickt'); })}>${plural(open, 'Person', 'Leute')} ans Zahlen erinnern</button>`}
     ${ph !== 'off' && html`<dl class="calc"><div><dt>Platz</dt><dd>${euro(t.cost)}</dd></div>${t.own > 0 && html`<div><dt>Dein eigener Anteil</dt><dd>${euro(t.own)}</dd></div>`}<div class="tot"><dt>${t.margin < 0 ? 'Es fehlen' : 'Marge, wenn alle zahlen'}</dt><dd class=${t.margin < 0 ? 'neg' : ''}>${euro(Math.abs(t.margin))}</dd></div></dl>`}
     ${ph === 'booked' && rows.some((p) => p.state === 'in') && html`<button type="button" class="add thin" onClick=${() => setEdit(!edit)}>${edit ? 'Fertig' : 'Jemanden austragen'}</button>`}</section>`;
@@ -623,15 +749,19 @@ function GamePage({ g, game, me, act }) {
   const [dlg, setDlg] = useState(null), close = () => setDlg(null), b = game.booking, ph = phase(game, g.now), s = SPORTS[game.sport].name;
   const late = b && g.now > b.cancelUntil, mine = game.players.find((p) => p.id === me.id);
   const id = { game: game.id };
-  const someonePaid = game.players.some((p) => p.id !== g.adminId && p.pay !== 'open');
+  const someonePaid = game.players.some((p) => p.id !== host(g, game) && p.pay !== 'open');
   return html`<${Shell} me=${me} back=${{ to: `/app/g/${g.code}`, label: g.name }}>
     <div class="head game-head"><div><h1 class="page big">${b ? html`${dMid(b.day)}, ${time(b.start)} Uhr` : s}</h1>
       <p class="sub">${b ? `${s}, ${hours(b.minutes)}. ${b.place}` : `${hours(game.minutes)} mit ${game.spots} Leuten${game.place ? `. ${game.place}` : ''}`}</p></div>
+      ${g.isAdmin && ['open', 'booked'].includes(ph) && html`<div class="g-acts">${ph === 'open' && html`<${Button} kind="ghost sm" onClick=${() => setDlg({ t: 'days' })}><${Icon} n="cal"/>Tage ändern<//>`}<${Button} kind="ghost sm" onClick=${() => setDlg({ t: 'resize' })}><${Icon} n="people"/>Teilnehmer: ${b?.spots ?? game.spots}<//></div>`}
       ${ph === 'off' && html`<span class="stamp">Abgesagt</span>`}${ph === 'played' && html`<span class="stamp done">Gespielt</span>`}</div>
     ${b ? html`<${BookedGame} ...${{ g, game, me, act, setDlg }}/>` : ph === 'open' ? html`<${OpenGame} ...${{ g, game, me, act, setDlg }}/>`
-      : html`<div class="empty"><h2>${ph === 'off' ? 'Dieses Spiel wurde abgesagt.' : 'Für dieses Spiel hat sich kein Termin gefunden.'}</h2></div>`}
+      : html`<div class="empty"><h2>${ph === 'off' ? 'Dieses Spiel wurde abgesagt.' : 'Für dieses Spiel hat sich kein Termin gefunden.'}</h2>${ph === 'expired' && g.isAdmin && html`<${Button} onClick=${() => setDlg({ t: 'days' })}>Neue Tage wählen<//>`}</div>`}
     ${g.isAdmin && ['open', 'booked'].includes(ph) && html`<p class="danger-row">${ph === 'booked' && !someonePaid && html`<button type="button" class="text quiet" onClick=${() => setDlg({ t: 'unbook' })}>Buchung zurücknehmen</button>`}<button type="button" class="text quiet" onClick=${() => setDlg({ t: 'off' })}>Spiel absagen</button></p>`}
     ${dlg?.t === 'book' && html`<${Dialog} wide title="Spiel buchen" onClose=${close}><${BookForm} g=${g} game=${game} pick=${dlg.pick} onSave=${async (v) => { await act('book', { ...id, ...v }); close(); scrollTo(0, 0); toast('Das Spiel steht. Alle bekommen eine Mail'); }}/><//>`}
+    ${dlg?.t === 'resize' && html`<${Dialog} title="Teilnehmerzahl" onClose=${close}><${Resize} g=${g} game=${game} onSave=${async (v) => { await act('resize', { ...id, ...v }); close(); toast('Teilnehmerzahl geändert'); }}/><//>`}
+    ${dlg?.t === 'paid' && mine?.pay === 'open' && html`<${Confirm} kind="main" title="Hat es geklappt?" no="Noch nicht" yes="Ja, gezahlt" text=${`Hast du ${euro(b.price)} an ${first(g.people[g.adminId].name)} geschickt? Dann geben wir Bescheid. Sobald das Geld bestätigt ist, bekommst du eine Mail.`} onYes=${async () => { await act('claim', id); toast('Zahlung gemeldet'); }} onClose=${close}/>`}
+    ${dlg?.t === 'days' && html`<${Dialog} title="Tage ändern" onClose=${close}><${EditDays} g=${g} game=${game} onSave=${async (days) => { await act('days', { ...id, days }); close(); toast('Tage geändert'); }}/><//>`}
     ${dlg?.t === 'cancel' && html`<${Confirm} title=${mine?.state === 'wait' ? 'Von der Warteliste streichen?' : 'Wirklich absagen?'} yes=${mine?.state === 'wait' ? 'Streichen' : 'Absagen'} text=${mine?.state === 'wait' ? 'Du rückst dann nicht mehr nach.' : g.isAdmin ? 'Dein Platz wird frei. Das Spiel läuft weiter.' : !b.price ? 'Dein Platz wird frei.' : late ? `Die Frist ist seit ${at(b.cancelUntil)} vorbei. ${euro(b.price)} musst du nur dann nicht zahlen, wenn jemand für dich einspringt.` : mine?.pay === 'open' ? 'Dein Platz wird frei. Du musst nichts zahlen.' : `Dein Platz wird frei und du bekommst ${euro(b.price)} zurück.`} onYes=${async () => { await act('cancel', id); toast('Du hast abgesagt'); }} onClose=${close}/>`}
     ${dlg?.t === 'drop' && html`<${Confirm} title=${`${first(dlg.p.name)} austragen?`} text="Der Platz wird frei. Wer auf der Warteliste steht, rückt nach. Schon gezahltes Geld schickst du zurück." yes="Austragen" onYes=${() => act('drop', { ...id, uid: dlg.p.id })} onClose=${close}/>`}
     ${dlg?.t === 'unbook' && html`<${Confirm} title="Buchung zurücknehmen?" text="Das Spiel geht zurück in die Terminsuche. Alle eingetragenen Zeiten bleiben erhalten." yes="Zurücknehmen" onYes=${() => act('unbook', id)} onClose=${close}/>`}
@@ -657,7 +787,7 @@ function GroupRoute({ code, gameId, me }) {
   const act = async (action, args = {}) => {
     edits.current++;
     const n = edits.current;
-    const d = await api('act', { code, action, args });
+    const d = await api(action === 'image' ? 'groupImage' : 'act', { code, action, args });
     if (d.group && n === edits.current) setG(d.group);
     if (d.mailFailed) toast('Gespeichert, aber die Mails gingen nicht raus.', true);
     return d;

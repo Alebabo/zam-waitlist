@@ -26,7 +26,7 @@ const player = (id, state, pay, i) => ({ id, state, pay, refund: null, late: fal
 const base = { from: 17, to: 22, minutes: 60, spots: 10, at: now, avail: {}, players: [], booking: null, remindedAt: null };
 
 const group = {
-  name: 'Donnerstagskicker', paypal: 'tonihuber', adminId: 'u0', banned: [],
+  name: 'Donnerstagskicker', paypal: 'tonihuber', whatsapp: 'DemoGruppe2027', adminId: 'u0', banned: [],
   members: ids.map((id) => ({ id, at: now })),
   games: [
     { ...base, id: 'alt', sport: 'basketball', place: 'Westpark', days: [gone], status: 'booked', spots: 6,
@@ -55,6 +55,7 @@ export async function api(op, b) {
       groups[code] = newGroup(b, uid, nowLocal());
       return { code };
     }
+    case 'groupImage': groups[b.code] = { ...groups[b.code], image: b.args.image }; return { group: show(b.code) };
     case 'act': {
       const args = { ...b.args };
       if (b.action === 'createGame') args.id = Math.random().toString(36).slice(2, 10);

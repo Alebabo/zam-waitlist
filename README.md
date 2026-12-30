@@ -3,7 +3,7 @@
 - `/` Landingpage mit Warteliste, `/warteliste` Live-Zähler
 - `/app` Pilot-App: Gruppen, Terminsuche, Buchung, Kasse
 - `/app/demo` klickbare Demo ohne Server, mit erfundenen Daten
-- `/g/<code>` Einladungslink einer Gruppe
+- `/g/<code>` Einladungslink einer Gruppe, mit eigener Vorschau für WhatsApp
 
 ## Pilot-App
 
@@ -11,6 +11,7 @@
 | --- | --- |
 | `app/domain.js` | Alle Spielregeln als reine Funktionen: Terminsuche, Preis, Absagen, Warteliste, Rechte. Läuft auf dem Server und in der Demo. |
 | `api/app.js` | Anmeldung per E-Mail-Code, Sitzungen, Speichern unter Row-Lock |
+| `api/share.js` | Einladungsseite `/g/<code>` mit Link-Vorschau und das öffentliche Gruppenbild |
 | `api/_lib/db.js` | Postgres. Legt das Schema `zam` beim ersten Aufruf selbst an. |
 | `api/_lib/mail.js` | Mails über Resend |
 | `app/app.js`, `app/app.css`, `app/courts.js` | Oberfläche (Preact, ohne Build-Schritt) |
@@ -23,6 +24,8 @@
 | `RESEND_API_KEY` | ja | Versand der Codes und Benachrichtigungen |
 | `RESEND_FROM` | nein | Absender, Standard `Zam <noreply@zamspielen.de>` |
 | `ZAM_ADMIN_EMAILS` | nein | Komma-Liste. Wenn gesetzt, dürfen nur diese Adressen Gruppen anlegen. |
+
+Hallen zum Buchen stehen in `VENUES` in `app/domain.js`. Ein Foto kommt als `image: '/app/…jpg'` dazu, sobald die Nutzungsrechte geklärt sind.
 
 ### Lokal
 

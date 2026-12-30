@@ -107,6 +107,39 @@ test('Ganzer Ablauf mit gleichzeitigen Antworten', opt, async () => {
   assert.equal((await people[0]('join', { code })).status, 400);
 });
 
+test('Gruppenbild und Link-Vorschau: nur Admin ändert, Crawler sehen es ohne Anmeldung', opt, async () => {
+  const admin = await login('bild@example.com', 'Resi "R" Bild'), other = await login('gast@example.com', 'Gast');
+  const { code } = await admin('createGroup', { name: 'Kicker <b>&"', whatsapp: 'https://chat.whatsapp.com/AbCdEf12345GhIjKlMnOpQ' });
+  await other('join', { code });
+  const page = async (c = code) => { const r = await fetch(`${base}/g/${c}`); return { csp: r.headers.get('content-security-policy'), status: r.status, html: await r.text() }; };
+  let p = await page();
+  assert.match(p.csp, /default-src/);
+  assert.match(p.html, /og:title" content="Spiel mit bei Kicker &lt;b&gt;&amp;&quot;"/);
+  assert.match(p.html, /og:image" content="http:[^"]+\/app\/share\.jpg"/);
+  assert.match(p.html, /og:description" content="Resi lädt dich ein/);
+  assert.equal(p.html.includes('chat.whatsapp.com'), false);
+  const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  assert.equal((await other('groupImage', { code, args: { image } })).status, 403);
+  assert.equal((await admin('groupImage', { code, args: { image: 'data:image/png;base64,PHN2Zz4=' } })).status, 400);
+  const { group } = await admin('groupImage', { code, args: { image } });
+  const url = (await page()).html.match(/og:image" content="([^"]+)"/)[1].replaceAll('&amp;', '&');
+  assert.equal(url, base + group.image);
+  const img = await fetch(url);
+  assert.deepEqual([img.status, img.headers.get('content-type'), (await img.arrayBuffer()).byteLength], [200, 'image/png', 70]);
+  assert.equal((await client()('invite', { code })).image, group.image);
+  assert.equal(JSON.stringify(await client()('invite', { code })).includes('AbCdEf'), false);
+  assert.equal((await other('group', { code })).group.whatsapp, 'AbCdEf12345GhIjKlMnOpQ');
+  assert.equal((await admin('groupImage', { code, args: { image: null } })).group.image, null);
+  assert.equal((await fetch(url)).status, 404);
+  p = await page('gibtsnicht1');
+  assert.equal(p.status, 200);
+  assert.match(p.html, /og:title" content="Spiel mit bei Zam"/);
+  const uid = group.members.find((m) => m.id !== group.adminId).id;
+  assert.equal((await admin('act', { code, action: 'promote', args: { uid } })).group.isAdmin, false);
+  assert.equal((await other('group', { code })).group.isAdmin, true);
+  assert.ok(log.some((l) => l.startsWith('[mail] gast@example.com: Du bist jetzt Admin')));
+});
+
 test('Fremde Formulare und Methoden werden abgelehnt', opt, async () => {
   assert.equal((await client()('me', {}, { 'Content-Type': 'text/plain' })).status, 415);
   assert.equal((await fetch(`${base}/api/app`)).status, 405);

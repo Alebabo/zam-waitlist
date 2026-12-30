@@ -13,6 +13,10 @@ export const SPORTS = {
   squash: { name: 'Squash', spots: 2, minutes: 60 },
   basketball: { name: 'Basketball', spots: 6, minutes: 60 },
 };
+/** Hallen, die Zam je Sportart zum Buchen vorschlägt. */
+export const VENUES = {
+  fussball: { name: 'SoccArena Olympiapark', url: 'https://www.olympiapark.de/de/sport/soccarena' },
+};
 export const DURATIONS = [60, 90, 120];
 export const DEFAULT_MARGIN = 10;
 
@@ -46,6 +50,16 @@ export function paypalHandle(input) {
 }
 export const paypalUrl = (handle, cents) =>
   `https://www.paypal.com/paypalme/${handle}/${(cents / 100).toFixed(2)}EUR`;
+
+/** Nimmt den Einladungslink einer WhatsApp-Gruppe, auch mitten im Text, den WhatsApp dazu kopiert. */
+export function whatsappCode(input) {
+  const raw = String(input ?? '').trim();
+  if (!raw) return '';
+  const m = raw.match(/(?:^|[\s/])chat\.whatsapp\.com\/(?:invite\/)?([A-Za-z0-9_-]{10,40})(?![A-Za-z0-9_-])/i);
+  need(m, 'Das ist kein WhatsApp-Gruppenlink. Er beginnt mit chat.whatsapp.com/');
+  return m[1];
+}
+export const whatsappUrl = (code) => `https://chat.whatsapp.com/${code}`;
 
 /** Preis pro Person in Cent, auf 10 Cent aufgerundet, damit die Marge nie unterschritten wird. */
 export const pricePerPerson = (cost, margin, people) =>
@@ -96,10 +110,10 @@ export function phase(game, now) {
   return `${game.days.at(-1)}T${pad(game.to - 1)}:59` < now ? 'expired' : 'open';
 }
 
-export const newGroup = ({ name, paypal }, adminId, now) => {
+export const newGroup = ({ name, paypal, whatsapp }, adminId, now) => {
   name = text(name, 40);
   need(name.length >= 2, 'Gib der Gruppe einen Namen.');
-  return { name, paypal: paypalHandle(paypal), adminId, members: [{ id: adminId, at: now }], banned: [], games: [] };
+  return { name, paypal: paypalHandle(paypal), whatsapp: whatsappCode(whatsapp), adminId, members: [{ id: adminId, at: now }], banned: [], games: [] };
 };
 
 export function joinGroup(group, uid, now) {
@@ -110,6 +124,8 @@ export function joinGroup(group, uid, now) {
 }
 
 const inGame = (g) => g.players.filter((p) => p.state === 'in');
+/** Bei wem das Geld eines Spiels liegt. Bleibt nach einem Adminwechsel, wer gebucht hat. */
+export const host = (group, game) => game.booking?.by ?? group.adminId;
 const hasPaid = (p) => p.pay !== 'open';
 
 /** Rückt Wartende nach, solange Plätze frei sind. */
@@ -125,9 +141,9 @@ function fill(game) {
 }
 
 /** Der Platz ist wieder vergeben (oder das Spiel fällt aus): Geld zurück, nichts mehr offen. */
-function release(p, adminId) {
+function release(p, hostId) {
   p.late = false;
-  if (hasPaid(p) && p.id !== adminId && p.refund !== 'done') p.refund = 'due';
+  if (hasPaid(p) && p.id !== hostId && p.refund !== 'done') p.refund = 'due';
 }
 
 function dropOut(group, game, p, { late }) {
@@ -136,7 +152,7 @@ function dropOut(group, game, p, { late }) {
   if (!wasIn) return [];
   const up = fill(game);
   if (late && !up.length) p.late = true;
-  else release(p, group.adminId);
+  else release(p, host(group, game));
   return up;
 }
 
@@ -161,14 +177,14 @@ const actions = {
       p.refund = null;
       p.late = false;
     }
-    if (uid === group.adminId) p.pay = 'paid';
+    if (uid === host(group, game)) p.pay = 'paid';
     p.at = stamp();
     p.state = 'wait';
     const up = fill(game);
     // Springt jemand für eine späte Absage ein, ist diese wieder frei.
     if (up.includes(uid)) {
       const late = game.players.find((x) => x.state === 'out' && x.late);
-      if (late) release(late, group.adminId);
+      if (late) release(late, host(group, game));
     }
   },
   cancel({ group, game, uid, now }) {
@@ -198,8 +214,21 @@ const actions = {
     need(name.length >= 2, 'Gib der Gruppe einen Namen.');
     const paypal = paypalHandle(args.paypal);
     need(paypal || !group.games.some((g) => g.status === 'booked' && g.booking.price), 'Für gebuchte Spiele braucht es einen PayPal-Link.');
+    if ('whatsapp' in args) group.whatsapp = whatsappCode(args.whatsapp);
     group.name = name;
     group.paypal = paypal;
+  }),
+  promote: admin(({ group, now, args }) => {
+    need(args.uid !== group.adminId, 'Du bist schon Admin.');
+    need(group.members.some((m) => m.id === args.uid), 'Diese Person ist nicht in der Gruppe.');
+    // Zahlungen gehen an das PayPal des bisherigen Admins. Erst abrechnen, dann übergeben.
+    const open = group.games.find((g) => g.booking?.price && (phase(g, now) === 'booked' || missing(group, g, now).length
+      || g.players.some((p) => p.refund === 'due' || (p.pay === 'claimed' && !p.refund))));
+    need(!open, open && `${SPORTS[open.sport].name} am ${open.booking.day.split('-').reverse().slice(0, 2).map(Number).join('.')}. ist noch nicht gespielt und abgerechnet. Das Geld dafür liegt bei dir, also erst danach übergeben.`);
+    for (const g of group.games) if (g.booking) g.booking.by ??= group.adminId;
+    group.adminId = args.uid;
+    group.paypal = '';
+    return [{ type: 'promoted', to: [args.uid] }];
   }),
   kick: admin(({ group, now, args }) => {
     need(args.uid !== group.adminId, 'Dich selbst kannst du nicht entfernen.');
@@ -209,9 +238,7 @@ const actions = {
   }),
   createGame: admin(({ group, now, args }) => {
     need(SPORTS[args.sport], 'Wähle eine Sportart.');
-    const days = [...new Set(Array.isArray(args.days) ? args.days : [])].sort();
-    need(days.length >= 1, 'Wähle mindestens einen Tag.');
-    need(days.length <= 14 && days.every((d) => realDay(d) && d >= now.slice(0, 10)), 'Diese Tage gehen nicht.');
+    const days = readDays(args.days, now);
     const from = int(args.from, 6, 23, 'Prüfe die Uhrzeiten.');
     const to = int(args.to, 7, 24, 'Prüfe die Uhrzeiten.');
     need(DURATIONS.includes(args.minutes), 'Wähle eine Spieldauer.');
@@ -223,6 +250,19 @@ const actions = {
       status: 'open', at: now, avail: {}, booking: null, players: [], remindedAt: null,
     });
     return [{ type: 'poll', gameId: args.id, to: others(group) }];
+  }),
+  days: admin(({ group, game, now, args }) => {
+    need(game.status === 'open', 'Dieses Spiel ist schon gebucht oder abgesagt.');
+    const days = readDays(args.days, now), added = days.some((d) => !game.days.includes(d));
+    game.days = days;
+    for (const [id, a] of Object.entries(game.avail)) {
+      const cells = a.cells.filter((c) => days.includes(c.slice(0, 10)));
+      // Wessen Zeiten alle weg sind, oder wer nie konnte, wird zu den neuen Tagen neu gefragt.
+      if (cells.length || (!a.cells.length && !added)) a.cells = cells;
+      else delete game.avail[id];
+    }
+    game.remindedAt = null;
+    return added ? [{ type: 'new-days', to: others(group) }] : [];
   }),
   book: admin(({ group, game, now, args }) => {
     need(game.status === 'open', 'Dieses Spiel ist schon gebucht oder abgesagt.');
@@ -255,20 +295,36 @@ const actions = {
   }),
   unbook: admin(({ group, game, now }) => {
     need(phase(game, now) === 'booked', 'Hier gibt es keine Buchung.');
-    need(!game.players.some((p) => p.id !== group.adminId && hasPaid(p)), 'Es wurde schon gezahlt. Sag das Spiel stattdessen ab.');
+    need(!game.players.some((p) => p.id !== host(group, game) && hasPaid(p)), 'Es wurde schon gezahlt. Sag das Spiel stattdessen ab.');
     Object.assign(game, { status: 'open', booking: null, players: [], remindedAt: null });
   }),
   callOff: admin(({ group, game, now }) => {
     need(['open', 'booked'].includes(phase(game, now)), 'Das Spiel ist schon vorbei.');
     const booked = game.status === 'booked';
     game.status = 'off';
-    if (booked) for (const p of game.players) release(p, group.adminId);
+    if (booked) for (const p of game.players) release(p, host(group, game));
     return [{ type: 'off', to: booked ? game.players.filter((p) => p.state !== 'out').map((p) => p.id) : others(group) }];
   }),
   paid: admin(({ group, game, args }) => {
     const p = game.players.find((x) => x.id === args.uid);
-    need(p && p.id !== group.adminId && !p.refund, 'Das lässt sich nicht ändern.');
+    need(p && p.id !== host(group, game) && !p.refund, 'Das lässt sich nicht ändern.');
+    const fresh = !args.undo && p.pay !== 'paid';
     p.pay = args.undo ? 'open' : 'paid';
+    return fresh ? [{ type: 'paid', to: [p.id] }] : [];
+  }),
+  resize: admin(({ group, game, now, args }) => {
+    const spots = int(args.spots, 2, 30, 'Es braucht 2 bis 30 Leute.');
+    if (game.status === 'open') { game.spots = spots; return []; }
+    need(phase(game, now) === 'booked', 'Das Spiel ist schon vorbei.');
+    const b = game.booking, by = host(group, game), inn = inGame(game).length;
+    need(spots >= inn, `${inn} Leute sind schon dabei. Trag erst jemanden aus.`);
+    const price = int(args.price ?? b.price, 0, 50000, 'Prüfe den Preis pro Person.'), changed = price !== b.price;
+    need(!changed || !game.players.some((p) => p.id !== by && hasPaid(p)), 'Es hat schon jemand gezahlt, der Preis bleibt deshalb gleich.');
+    need(!price || group.paypal, 'Hinterlege zuerst deinen PayPal-Link.');
+    const told = game.players.filter((p) => p.id !== by && (p.state === 'in' || p.late)).map((p) => p.id);
+    b.spots = spots;
+    b.price = price;
+    return [{ type: 'moved-up', to: fill(game) }, { type: 'new-price', to: changed ? told : [] }];
   }),
   refunded: admin(({ game, args }) => {
     const p = game.players.find((x) => x.id === args.uid);
@@ -290,6 +346,12 @@ const actions = {
   }),
 };
 
+function readDays(input, now) {
+  const today = now.slice(0, 10), days = [...new Set(Array.isArray(input) ? input : [])].sort();
+  need(days.length >= 1, 'Wähle mindestens einen Tag.');
+  need(days.length <= 14 && days.every((d) => realDay(d) && d >= today && d <= addDays(today, 366)), 'Diese Tage gehen nicht.');
+  return days;
+}
 function admin(fn) {
   return Object.assign(fn, { adminOnly: true });
 }
@@ -301,7 +363,7 @@ export function missing(group, game, now) {
   if (ph === 'open') return others(group).filter((id) => !game.avail[id]);
   if (ph !== 'booked' && ph !== 'played') return [];
   if (!game.booking.price) return [];
-  return game.players.filter((p) => p.id !== group.adminId && p.pay === 'open' && (p.state === 'in' || p.late)).map((p) => p.id);
+  return game.players.filter((p) => p.id !== host(group, game) && p.pay === 'open' && (p.state === 'in' || p.late)).map((p) => p.id);
 }
 
 function removeMember(group, uid, now, own) {
@@ -327,18 +389,25 @@ export function act(group, uid, action, args = {}, now = nowLocal()) {
   need(!fn.adminOnly || uid === group.adminId, 'Das kann nur der Admin.');
   const next = structuredClone(group);
   const game = next.games.find((g) => g.id === args.game);
-  need(game || ['leave', 'settings', 'kick', 'createGame'].includes(action), 'Dieses Spiel gibt es nicht mehr.');
+  need(game || ['leave', 'settings', 'kick', 'promote', 'createGame'].includes(action), 'Dieses Spiel gibt es nicht mehr.');
   const mails = (fn({ group: next, game, uid, now, args }) ?? [])
     .map((m) => ({ gameId: args.game, ...m }))
     .filter((m) => m.to.length);
   return { group: next, mails };
 }
 
+/** Titel und Text der Link-Vorschau, gleich auf dem Server und beim Teilen. */
+export const invitation = (group, admin) => ({
+  title: `Spiel mit bei ${group}`,
+  description: `${admin.split(' ')[0]} lädt dich ein. Trag ein, wann du kannst, und Zam findet den Termin.`,
+});
+
 /** Kassenstand für den Admin, in Cent. */
 export function till(group, game) {
   const { price, cost } = game.booking;
-  const due = game.players.filter((p) => p.id !== group.adminId && (p.state === 'in' || p.late));
-  const self = game.players.some((p) => p.id === group.adminId && p.state === 'in');
+  const by = host(group, game);
+  const due = game.players.filter((p) => p.id !== by && (p.state === 'in' || p.late));
+  const self = game.players.some((p) => p.id === by && p.state === 'in');
   const received = due.filter((p) => p.pay === 'paid').length * price;
   const expected = due.length * price;
   return { received, expected, cost, own: self ? price : 0, margin: expected + (self ? price : 0) - cost, people: due.length };

@@ -1,5 +1,6 @@
 {
   "regions": ["fra1"],
+  "functions": { "api/share.js": { "includeFiles": "app/index.html" } },
   "rewrites": [
     {
       "source": "/",
@@ -7,6 +8,7 @@
       "destination": "/live.html"
     },
     { "source": "/warteliste", "destination": "/live.html" },
+    { "source": "/g/:code", "destination": "/api/share?code=:code" },
     { "source": "/g/:path*", "destination": "/app/index.html" },
     { "source": "/app/:path*", "destination": "/app/index.html" }
   ],

@@ -40,6 +40,11 @@ const SCHEMA = `
     data jsonb not null,
     created_at timestamptz not null default now()
   );
+  create table if not exists zam.group_images (
+    group_id uuid primary key references zam.groups on delete cascade,
+    bytes bytea not null,
+    type text not null
+  );
   create table if not exists zam.members (
     group_id uuid not null references zam.groups on delete cascade,
     user_id uuid not null references zam.users on delete cascade,

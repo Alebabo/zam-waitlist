@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { act, available, joinGroup, newGroup, nowLocal, paypalHandle, paypalUrl, phase, pricePerPerson, suggest, till, view } from '../app/domain.js';
+import { act, available, joinGroup, newGroup, nowLocal, paypalHandle, paypalUrl, phase, pricePerPerson, suggest, till, view, whatsappCode } from '../app/domain.js';
 
 const NOW = '2027-01-04T10:00';
 const DAY = '2027-01-07';
@@ -136,4 +136,70 @@ test('Phasen und Münchner Zeit', async () => {
   assert.equal(phase(g.games[0], '2027-01-07T20:00'), 'played');
   assert.equal(nowLocal(new Date('2027-07-01T22:30:00Z')), '2027-07-02T00:30');
   assert.equal(nowLocal(new Date('2027-01-01T23:05:00Z')), '2027-01-02T00:05');
+});
+
+test('WhatsApp-Link: auch mitten im kopierten Text, sonst nichts', () => {
+  const code = 'AbCdEf12345GhIjKlMnOpQ';
+  for (const v of [code, `https://chat.whatsapp.com/${code}`, `chat.whatsapp.com/${code}?mode=ac_t`, `https://chat.whatsapp.com/invite/${code}`, `Öffne diesen Link, um beizutreten: https://chat.whatsapp.com/${code}`].slice(1)) assert.equal(whatsappCode(v), code, v);
+  assert.equal(whatsappCode(''), '');
+  for (const v of ['https://wa.me/49123', `https://evil.de/?chat.whatsapp.com/`, `https://evilchat.whatsapp.com.evil.de/${code}`, 'javascript:alert(1)']) assert.throws(() => whatsappCode(v), v);
+});
+
+test('Adminwechsel: erst nach der Abrechnung, dann genau ein neuer Admin ohne altes PayPal', async () => {
+  let g = await booked(3);
+  assert.throws(() => A(g, 'b', 'promote', { uid: 'b' }), /nur der Admin/);
+  assert.throws(() => A(g, 'a', 'promote', { uid: 'b' }), /abgerechnet/);
+  const later = '2027-01-08T10:00';
+  assert.throws(() => A(g, 'a', 'promote', { uid: 'b' }, later), /abgerechnet/);
+  g = A(g, 'a', 'paid', { uid: 'b' }); g = A(g, 'a', 'paid', { uid: 'c' });
+  const before = till(g, g.games[0]);
+  const r = act(g, 'a', 'promote', { uid: 'b' }, later);
+  assert.deepEqual(r.mails.map((m) => [m.type, m.to]), [['promoted', ['b']]]);
+  g = r.group;
+  assert.equal(g.adminId, 'b');
+  assert.equal(g.paypal, '');
+  assert.deepEqual(till(g, g.games[0]), before);
+  assert.throws(() => A(g, 'a', 'kick', { uid: 'c' }, later), /nur der Admin/);
+  assert.equal(A(g, 'a', 'leave', {}, later).members.length, 2);
+  assert.throws(() => A(setup(), 'a', 'promote', { uid: 'fremd' }), /nicht in der Gruppe/);
+});
+
+test('Tage ändern: passende Zeiten bleiben, alle anderen werden neu gefragt', () => {
+  let g = setup();
+  g = A(g, 'a', 'avail', { cells: slot([18, 19]) });
+  g = A(g, 'b', 'avail', { cells: slot([19], '2027-01-08') });
+  g = A(g, 'c', 'avail', { cells: [], none: true });
+  const r = act(g, 'a', 'days', { game: 'g1', days: ['2027-01-25', DAY] }, NOW);
+  const game = r.group.games[0];
+  assert.deepEqual(game.days, [DAY, '2027-01-25']);
+  assert.deepEqual(Object.keys(game.avail), ['a']);
+  assert.equal(r.mails[0].type, 'new-days');
+  assert.deepEqual(act(g, 'a', 'days', { game: 'g1', days: [DAY] }, NOW).mails, []);
+  assert.throws(() => A(g, 'b', 'days', { days: [DAY] }), /nur der Admin/);
+  assert.throws(() => A(g, 'a', 'days', { days: ['2027-01-03'] }), /gehen nicht/);
+  assert.throws(() => A(g, 'a', 'days', { days: ['2028-06-01'] }), /gehen nicht/);
+  // Abgelaufene Suche geht mit neuen Tagen weiter.
+  assert.equal(phase(A(g, 'a', 'days', { days: ['2027-01-25'] }, '2027-01-12T10:00').games[0], '2027-01-12T10:00'), 'open');
+});
+
+test('Teilnehmerzahl: Warteliste rückt nach, nie unter die Dabeien, Preis nach erster Zahlung fest', async () => {
+  assert.equal(A(setup(), 'a', 'resize', { spots: 8 }).games[0].spots, 8);
+  const g = await booked(5);
+  assert.throws(() => A(g, 'b', 'resize', { spots: 4 }), /nur der Admin/);
+  assert.throws(() => A(g, 'a', 'resize', { spots: 2 }), /schon dabei/);
+  const r = act(g, 'a', 'resize', { game: 'g1', spots: 4, price: 830 }, NOW);
+  assert.equal(P(r.group, 'd').state, 'in');
+  assert.equal(P(r.group, 'e').state, 'wait');
+  assert.deepEqual(r.mails.map((m) => [m.type, m.to]), [['moved-up', ['d']], ['new-price', ['b', 'c']]]);
+  const claimed = A(g, 'b', 'claim');
+  assert.throws(() => A(claimed, 'a', 'resize', { spots: 4, price: 830 }), /schon jemand gezahlt/);
+  assert.equal(A(claimed, 'a', 'resize', { spots: 4 }).games[0].booking.price, 1100);
+});
+
+test('Zahlung bestätigt: genau eine Mail an die Person', async () => {
+  const g = A(await booked(3), 'b', 'claim');
+  const r = act(g, 'a', 'paid', { game: 'g1', uid: 'b' }, NOW);
+  assert.deepEqual(r.mails.map((m) => [m.type, m.to]), [['paid', ['b']]]);
+  assert.deepEqual(act(r.group, 'a', 'paid', { game: 'g1', uid: 'b' }, NOW).mails, []);
+  assert.deepEqual(act(r.group, 'a', 'paid', { game: 'g1', uid: 'b', undo: true }, NOW).mails, []);
 });
