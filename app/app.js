@@ -1,6 +1,6 @@
 import { html, render, useEffect, useMemo, useRef, useState } from './vendor/preact-htm.js';
 import {
-  addDays, addMinutes, available, cell, DEFAULT_MARGIN, DURATIONS, host, invitation, missing, paypalUrl, phase, pricePerPerson,
+  addDays, addMinutes, available, cell, DURATIONS, host, invitation, missing, paypalUrl, phase, pricePerPerson,
   SPORTS, suggest, till, VENUES, deadlines, whatsappUrl,
 } from './domain.js';
 import { BALLS } from './balls.js';
@@ -624,32 +624,35 @@ function Venue({ sport, admin, when }) {
     <a class="btn ghost" target="_blank" rel="noopener noreferrer" href=${v.url}>${admin ? 'Platz in der SoccArena buchen' : 'Halle ansehen'}</a></div></div>`;
 }
 
+/** Reicht das Geld für den Platz? Ein paar Cent vom Aufrunden zählen nicht als Überschuss. */
+const covers = (rest, people) => (rest < 0 ? `Dir fehlen ${euro(-rest)}.` : rest < people ? 'Damit ist der Platz bezahlt.' : `Das sind ${euro(rest)} mehr, als der Platz kostet.`);
+
 function Resize({ g, game, onSave }) {
   const b = game.booking, inn = game.players.filter((p) => p.state === 'in').length;
   const [spots, setSpots] = useState(b?.spots ?? game.spots), [own, setOwn] = useState(null);
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const locked = b && game.players.some((p) => p.id !== host(g, game) && p.pay !== 'open');
-  const auto = !b ? 0 : spots === b.spots ? b.price : pricePerPerson(b.cost, b.margin, spots);
+  const auto = !b ? 0 : spots === b.spots ? b.price : pricePerPerson(b.cost, spots);
   const price = !b || locked ? b?.price : own === null ? auto : parseEuro(own) || 0, rest = b && price * spots - b.cost;
   return html`<form novalidate onSubmit=${async (e) => { e.preventDefault(); setBusy(true); setError(''); try { await onSave({ spots, price }); } catch (x) { setError(x.message); setBusy(false); } }}>
     <div class="field"><span class="lb">Leute auf dem Platz</span><${Stepper} label="Leute" value=${spots} min=${b ? Math.max(2, inn) : 2} max=${30} onChange=${(v) => { setSpots(v); setOwn(null); }}/>
       ${b && html`<span class="hint">${inn} sind schon dabei. Für weniger Plätze trag zuerst jemanden aus.</span>`}</div>
     ${b && (b.cost > 0 || b.price > 0) && html`<div class="price"><div class="sum bare">${locked ? html`<p><b>Der Preis bleibt bei ${euro(b.price)}</b>, weil schon jemand gezahlt hat.</p>`
       : html`<label><span>Pro Person</span><span class="unit big"><input aria-label="Preis pro Person" inputmode="decimal" autocomplete="off" value=${own ?? centsInput(auto)} onInput=${(e) => setOwn(e.target.value)}/><i>€</i></span></label>`}
-      <p>${spots} mal ${euro(price)} sind ${euro(price * spots)}.<br/><b class=${rest < 0 ? 'neg' : ''}>${rest < 0 ? `Dir fehlen ${euro(-rest)}.` : `Dir bleiben ${euro(rest)}.`}</b></p></div>
+      <p>${spots} mal ${euro(price)} sind ${euro(price * spots)}.<br/><b class=${rest < 0 ? 'neg' : ''}>${covers(rest, spots)}</b></p></div>
       ${price !== b.price && html`<p class="hint">Alle, die dabei sind, bekommen eine Mail mit dem neuen Preis.</p>`}</div>`}
     ${error && html`<p class="err" role="alert">${error}</p>`}
     <footer><${Button} type="submit" busy=${busy}>Übernehmen<//></footer></form>`;
 }
 
 function BookForm({ g, game, pick, onSave }) {
-  const initial = () => ({ day: pick.day, start: pick.start, minutes: game.minutes, place: game.place || VENUES[game.sport]?.name || '', cost: '', margin: DEFAULT_MARGIN, spots: Math.min(game.spots, Math.max(2, available(game, pick.day, pick.start).length)), price: null, payBy: null, cancelUntil: null });
+  const initial = () => ({ day: pick.day, start: pick.start, minutes: game.minutes, place: game.place || VENUES[game.sport]?.name || '', cost: '', spots: Math.min(game.spots, Math.max(2, available(game, pick.day, pick.start).length)), price: null, payBy: null, cancelUntil: null });
   const [f, setF] = useState(initial), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const set = (p) => setF((x) => ({ ...x, ...p }));
   // Die Fristen wandern mit dem Termin mit, bis der Admin sie selbst setzt.
   const due = f.day && TIME_OK.test(f.start) ? deadlines(f.day, f.start, g.now) : { payBy: '', cancelUntil: '' };
   const payBy = f.payBy ?? due.payBy, cancelUntil = f.cancelUntil ?? due.cancelUntil;
-  const cost = parseEuro(f.cost) || 0, auto = pricePerPerson(cost, f.margin, f.spots), price = f.price === null ? auto : parseEuro(f.price) || 0;
+  const cost = parseEuro(f.cost) || 0, auto = pricePerPerson(cost, f.spots), price = f.price === null ? auto : parseEuro(f.price) || 0;
   const rest = price * f.spots - cost, can = TIME_OK.test(f.start) && f.day ? available(game, f.day, f.start, f.minutes).length : 0;
   const submit = async (e) => {
     e.preventDefault(); setError('');
@@ -664,13 +667,12 @@ function BookForm({ g, game, pick, onSave }) {
       <${Field} label="Dauer"><select value=${f.minutes} onChange=${(e) => set({ minutes: +e.target.value })}>${[...new Set([60, 90, 120, game.minutes])].sort((a, b) => a - b).map((m) => html`<option key=${m} value=${m}>${hours(m)}</option>`)}</select><//></div>
     <p class=${`avail-n${can < f.spots ? ' few' : ''}`}>${can >= f.spots ? `Zu dieser Zeit können ${can} Leute.` : `Zu dieser Zeit ${can === 1 ? 'kann 1 Person' : `können ${can} Leute`}, du planst mit ${f.spots}.`}</p>
     <${Field} label="Ort"><input name="place" autocomplete="off" maxlength="80" placeholder="Halle, Platz 2" value=${f.place} onInput=${(e) => set({ place: e.target.value })}/><//>
-    <div class="price"><div class="row3">
+    <div class="price"><div class="row2">
       <${Field} label="Platz kostet"><span class="unit"><input inputmode="decimal" autocomplete="off" placeholder="80,00" value=${f.cost} onInput=${(e) => set({ cost: e.target.value, price: null })}/><i>€</i></span><//>
-      <${Field} label="Deine Marge"><span class="unit"><input type="number" inputmode="numeric" min="0" max="100" value=${f.margin} onInput=${(e) => set({ margin: Math.min(100, Math.max(0, Math.round(+e.target.value || 0))), price: null })}/><i>%</i></span><//>
       <div class="field"><span class="lb">Leute</span><${Stepper} label="Leute" value=${f.spots} min=${2} max=${30} onChange=${(spots) => set({ spots, price: null })}/></div></div>
       <div class="sum"><label><span>Pro Person</span><span class="unit big"><input aria-label="Preis pro Person" inputmode="decimal" autocomplete="off" value=${f.price === null ? centsInput(auto) : f.price} onInput=${(e) => set({ price: e.target.value })} onBlur=${() => f.price !== null && set({ price: centsInput(price) })}/><i>€</i></span></label>
-        <p>${cost || price ? html`${f.spots} mal ${euro(price)} sind ${euro(price * f.spots)}.<br/><b class=${rest < 0 ? 'neg' : ''}>${rest < 0 ? `Dir fehlen ${euro(-rest)}.` : `Dir bleiben ${euro(rest)}.`}</b>` : 'Trag ein, was der Platz kostet.'}</p></div>
-      <p class="hint">Kosten und Marge siehst nur du. Die anderen sehen den Preis pro Person.</p></div>
+        <p>${cost || price ? html`${f.spots} mal ${euro(price)} sind ${euro(price * f.spots)}.<br/><b class=${rest < 0 ? 'neg' : ''}>${covers(rest, f.spots)}</b>` : 'Trag ein, was der Platz kostet.'}</p></div>
+      <p class="hint">Der Platz wird durch alle geteilt. Was er insgesamt kostet, siehst nur du.</p></div>
     <div class="row2"><${Field} label="Zahlen bis"><input type="datetime-local" value=${payBy} onInput=${(e) => set({ payBy: e.target.value })}/><//>
       <${Field} label="Kostenlos absagen bis"><input type="datetime-local" value=${cancelUntil} onInput=${(e) => set({ cancelUntil: e.target.value })}/><//></div>
     <p class="hint">${due.short ? 'Bis zum Spiel sind es weniger als 48 Stunden. Prüf, ob du bei der Halle noch kostenlos stornieren kannst.' : 'Vorschlag für die Absage: 48 Stunden vorher. Prüf, bis wann du bei der Halle selbst stornieren kannst.'}</p>
@@ -742,7 +744,7 @@ function Till({ g, game, act, setDlg }) {
       ${!rows.length && html`<li class="muted">Noch niemand außer dir.</li>`}</ul>
     ${b.price > 0 && ph !== 'off' && g.paypal && html`<a class="add" target="_blank" rel="noopener noreferrer" href=${paypalUrl(g.paypal, b.price)} onClick=${(e) => { if (DEMO) { e.preventDefault(); toast(`Hier öffnet sich PayPal mit ${euro(b.price)}`); } }}><${PayPal}/><span>Zahlungslink ansehen<small>paypal.me/${g.paypal}, ${euro(b.price)}</small></span></a>`}
     ${open > 0 && html`<button type="button" class="add" disabled=${busy} onClick=${() => run('r', async () => { await act('remind', { game: game.id }); toast('Erinnerung verschickt'); })}>${plural(open, 'Person', 'Leute')} ans Zahlen erinnern</button>`}
-    ${ph !== 'off' && html`<dl class="calc"><div><dt>Platz</dt><dd>${euro(t.cost)}</dd></div>${t.own > 0 && html`<div><dt>Dein eigener Anteil</dt><dd>${euro(t.own)}</dd></div>`}<div class="tot"><dt>${t.margin < 0 ? 'Es fehlen' : 'Marge, wenn alle zahlen'}</dt><dd class=${t.margin < 0 ? 'neg' : ''}>${euro(Math.abs(t.margin))}</dd></div></dl>`}
+    ${ph !== 'off' && html`<dl class="calc"><div><dt>Platz</dt><dd>${euro(t.cost)}</dd></div>${t.own > 0 && html`<div><dt>Dein eigener Anteil</dt><dd>${euro(t.own)}</dd></div>`}${(t.rest < 0 || t.rest >= b.spots) && html`<div class="tot"><dt>${t.rest < 0 ? 'Es fehlen' : 'Übrig, wenn alle zahlen'}</dt><dd class=${t.rest < 0 ? 'neg' : ''}>${euro(Math.abs(t.rest))}</dd></div>`}</dl>`}
     ${ph === 'booked' && rows.some((p) => p.state === 'in') && html`<button type="button" class="add thin" onClick=${() => setEdit(!edit)}>${edit ? 'Fertig' : 'Jemanden austragen'}</button>`}</section>`;
 }
 

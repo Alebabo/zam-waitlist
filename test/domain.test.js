@@ -17,15 +17,14 @@ async function answered(n = 4, spots = 3) {
   for (const m of g.members) { g = A(g, m.id, 'avail', { cells: slot([19]) }); await new Promise((r) => setTimeout(r, 2)); }
   return g;
 }
-const BOOK = { day: DAY, start: '19:00', minutes: 60, place: 'Halle', cost: 3000, margin: 10, price: 1100, spots: 3, payBy: '2027-01-06T18:00', cancelUntil: '2027-01-06T18:00' };
+const BOOK = { day: DAY, start: '19:00', minutes: 60, place: 'Halle', cost: 3000, price: 1100, spots: 3, payBy: '2027-01-06T18:00', cancelUntil: '2027-01-06T18:00' };
 const booked = async (n, over = {}) => A(await answered(n), 'a', 'book', { ...BOOK, ...over });
 const P = (g, id) => g.games[0].players.find((p) => p.id === id);
 
-test('Preis: 10 % Marge, auf 10 Cent aufgerundet, ohne Gleitkommafehler', () => {
-  assert.equal(pricePerPerson(8000, 10, 10), 880);
-  assert.equal(pricePerPerson(8500, 10, 10), 940);
-  assert.equal(pricePerPerson(0, 10, 10), 0);
-  for (let c = 1; c < 20000; c += 37) for (let n = 2; n < 15; n++) assert.ok(pricePerPerson(c, 10, n) * n * 100 >= c * 110);
+test('Preis: Platz durch alle geteilt, auf den Cent aufgerundet, ohne Aufschlag', () => {
+  assert.equal(pricePerPerson(8000, 10), 800);
+  assert.equal(pricePerPerson(7800, 9), 867);
+  assert.equal(pricePerPerson(0, 4), 0);
 });
 
 test('PayPal-Links in allen üblichen Formen', () => {
@@ -61,7 +60,7 @@ test('Zeiten außerhalb des Fensters werden verworfen; Nachbessern behält die R
 test('Buchen: wer zuerst geantwortet hat ist drin, der Rest wartet', async () => {
   const g = await booked(4);
   assert.deepEqual(g.games[0].players.map((p) => [p.id, p.state, p.pay]), [['a', 'in', 'paid'], ['b', 'in', 'open'], ['c', 'in', 'open'], ['d', 'wait', 'open']]);
-  assert.deepEqual(till(g, g.games[0]), { received: 0, expected: 2200, cost: 3000, own: 1100, margin: 300, people: 2 });
+  assert.deepEqual(till(g, g.games[0]), { received: 0, expected: 2200, cost: 3000, own: 1100, rest: 300, people: 2 });
 });
 
 test('Rechtzeitig absagen: Geld zurück, Warteliste rückt nach', async () => {
@@ -221,4 +220,17 @@ test('Spiel löschen: nur Admin, nie gebucht, nie mit offener Rückzahlung', asy
   const off = A(g, 'a', 'callOff');
   assert.throws(() => A(off, 'a', 'remove'), /Geld zurück/);
   assert.equal(A(A(off, 'a', 'refunded', { uid: 'b' }), 'a', 'remove').games.length, 0);
+});
+
+test('Neuer Admin darf alles, der alte nichts mehr davon', () => {
+  const g = A(setup(), 'a', 'promote', { uid: 'b' });
+  assert.equal(view(g, 'b', {}).isAdmin, true);
+  let n = act(g, 'b', 'settings', { name: 'Neu', paypal: 'paypal.me/bneu' }, NOW).group;
+  n = A(n, 'b', 'resize', { spots: 3 });
+  n = A(n, 'b', 'book', BOOK);
+  n = A(n, 'b', 'callOff');
+  n = A(n, 'b', 'kick', { uid: 'c' });
+  n = A(n, 'b', 'promote', { uid: 'a' });
+  assert.equal(n.adminId, 'a');
+  for (const [k, v] of [['settings', {}], ['resize', { spots: 3 }], ['book', BOOK], ['callOff'], ['remove'], ['kick', { uid: 'c' }], ['promote', { uid: 'c' }], ['createGame', {}]]) assert.throws(() => A(g, 'a', k, v), /nur der Admin/, k);
 });

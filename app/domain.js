@@ -25,7 +25,6 @@ export const VENUES = {
   fussball: { name: 'SoccArena Olympiapark', url: 'https://www.olympiapark.de/de/sport/soccarena' },
 };
 export const DURATIONS = [60, 90, 120];
-export const DEFAULT_MARGIN = 10;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -68,9 +67,8 @@ export function whatsappCode(input) {
 }
 export const whatsappUrl = (code) => `https://chat.whatsapp.com/${code}`;
 
-/** Preis pro Person in Cent, auf 10 Cent aufgerundet, damit die Marge nie unterschritten wird. */
-export const pricePerPerson = (cost, margin, people) =>
-  Math.ceil((cost * (100 + margin)) / (1000 * people)) * 10;
+/** Preis pro Person in Cent: die Platzkosten geteilt durch alle, auf den Cent aufgerundet. */
+export const pricePerPerson = (cost, people) => Math.ceil(cost / people);
 
 /** Welche Stundenfelder ein Termin berührt. */
 function cellsFor(day, startMin, minutes) {
@@ -280,7 +278,6 @@ const actions = {
     const place = text(args.place, 80);
     need(place, 'Wo wird gespielt? Trag den Ort ein.');
     const cost = int(args.cost, 0, 200000, 'Prüfe die Platzkosten.');
-    const margin = int(args.margin, 0, 100, 'Die Marge geht von 0 bis 100 %.');
     const price = int(args.price, 0, 50000, 'Prüfe den Preis pro Person.');
     const spots = int(args.spots, 2, 30, 'Es braucht 2 bis 30 Leute.');
     need(!price || group.paypal, 'Hinterlege zuerst deinen PayPal-Link.');
@@ -288,7 +285,7 @@ const actions = {
     need(STAMP.test(args.cancelUntil) && args.cancelUntil <= start, 'Die Absagefrist muss vor dem Anpfiff liegen.');
     Object.assign(game, {
       status: 'booked',
-      booking: { day: args.day, start: args.start, minutes, place, cost, margin, price, spots, payBy: args.payBy, cancelUntil: args.cancelUntil, at: now },
+      booking: { day: args.day, start: args.start, minutes, place, cost, price, spots, payBy: args.payBy, cancelUntil: args.cancelUntil, at: now },
       remindedAt: null,
     });
     const can = available(game, args.day, args.start, minutes);
@@ -423,10 +420,10 @@ export function till(group, game) {
   const self = game.players.some((p) => p.id === by && p.state === 'in');
   const received = due.filter((p) => p.pay === 'paid').length * price;
   const expected = due.length * price;
-  return { received, expected, cost, own: self ? price : 0, margin: expected + (self ? price : 0) - cost, people: due.length };
+  return { received, expected, cost, own: self ? price : 0, rest: expected + (self ? price : 0) - cost, people: due.length };
 }
 
-/** Was eine Person sehen darf: Kosten, Marge und fremde Zahlungen bleiben beim Admin. */
+/** Was eine Person sehen darf: Kosten und fremde Zahlungen bleiben beim Admin. */
 export function view(group, uid, users, now = nowLocal()) {
   const isAdmin = uid === group.adminId;
   const ids = new Set(group.members.map((m) => m.id));
@@ -441,7 +438,7 @@ export function view(group, uid, users, now = nowLocal()) {
       if (isAdmin) return g;
       const { remindedAt, ...pub } = g;
       if (!g.booking) return pub;
-      const { cost, margin, ...booking } = g.booking;
+      const { cost, margin, ...booking } = g.booking; // margin steht nur noch in alten Buchungen
       return { ...pub, booking, players: g.players.map((p) => (p.id === uid ? p : { id: p.id, state: p.state, at: p.at })) };
     }),
   };

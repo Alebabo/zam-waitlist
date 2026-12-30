@@ -95,7 +95,7 @@ test('Ganzer Ablauf mit gleichzeitigen Antworten', opt, async () => {
   await Promise.all(all.map((p) => p('act', { code, action: 'avail', args: { game, cells: [`${day}T19`] } })));
   const g = (await admin('group', { code })).group;
   assert.equal(Object.keys(g.games[0].avail).length, 5);
-  const b = await admin('act', { code, action: 'book', args: { game, day, start: '19:00', minutes: 60, place: 'Court 1', cost: 4000, margin: 10, price: 1100, spots: 4, payBy: `${prev}T18:00`, cancelUntil: `${prev}T18:00` } });
+  const b = await admin('act', { code, action: 'book', args: { game, day, start: '19:00', minutes: 60, place: 'Court 1', cost: 4000, price: 1100, spots: 4, payBy: `${prev}T18:00`, cancelUntil: `${prev}T18:00` } });
   assert.equal(b.group.games[0].players.filter((p) => p.state === 'in').length, 4);
   assert.equal(log.filter((l) => l.startsWith('[mail]') && l.includes('Padel steht')).length, 4);
   const mine = (await people[0]('group', { code })).group;

@@ -30,10 +30,10 @@ const group = {
   members: ids.map((id) => ({ id, at: now })),
   games: [
     { ...base, id: 'alt', sport: 'basketball', place: 'Westpark', days: [gone], status: 'booked', spots: 6,
-      booking: { day: gone, start: '18:00', minutes: 60, place: 'Halle am Westpark', cost: 4200, margin: 10, price: 770, spots: 6, payBy: `${gone}T12:00`, cancelUntil: `${gone}T12:00`, at: now },
+      booking: { day: gone, start: '18:00', minutes: 60, place: 'Halle am Westpark', cost: 4200, price: 700, spots: 6, payBy: `${gone}T12:00`, cancelUntil: `${gone}T12:00`, at: now },
       players: ['u0', 'u1', 'u3', 'u5', 'u7', 'u9'].map((id, i) => player(id, 'in', 'paid', i)) },
     { ...base, id: 'fix', sport: 'fussball', place: 'Soccerhalle Fröttmaning', days: [kick], status: 'booked',
-      booking: { day: kick, start: '19:00', minutes: 60, place: 'Soccerhalle Fröttmaning, Platz 2', cost: 8000, margin: 10, price: 880, spots: 10, payBy: `${before}T18:00`, cancelUntil: `${before}T18:00`, at: now },
+      booking: { day: kick, start: '19:00', minutes: 60, place: 'Soccerhalle Fröttmaning, Platz 2', cost: 8000, price: 800, spots: 10, payBy: `${before}T18:00`, cancelUntil: `${before}T18:00`, at: now },
       players: [player('u0', 'in', 'paid', 0), ...Object.entries(paid).map(([id, pay], i) => player(id, 'in', pay, i + 1)), player('u11', 'wait', 'open', 11)] },
     { ...base, id: 'offen', sport: 'volleyball', place: '', days, status: 'open', spots: 8, minutes: 90, avail },
   ],
