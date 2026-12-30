@@ -13,6 +13,13 @@ export const SPORTS = {
   squash: { name: 'Squash', spots: 2, minutes: 60 },
   basketball: { name: 'Basketball', spots: 6, minutes: 60 },
 };
+/** Fristen als Vorschlag: zahlen bis zum Vorabend, kostenlos absagen bis 48 Stunden vorher (so lange storniert die SoccArena kostenlos). */
+export function deadlines(day, start, now) {
+  const kick = `${day}T${start}`, eve = `${addDays(day, -1)}T18:00`, twoDays = addMinutes(kick, -48 * 60), soonest = addMinutes(now, 60);
+  const hourBefore = addMinutes(kick, -60), late = hourBefore > now ? hourBefore : kick;
+  const payBy = eve > soonest ? eve : late;
+  return { payBy, cancelUntil: twoDays > soonest ? twoDays : payBy, short: twoDays <= soonest };
+}
 /** Hallen, die Zam je Sportart zum Buchen vorschlägt. */
 export const VENUES = {
   fussball: { name: 'SoccArena Olympiapark', url: 'https://www.olympiapark.de/de/sport/soccarena' },

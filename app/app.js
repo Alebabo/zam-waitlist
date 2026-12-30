@@ -1,7 +1,7 @@
 import { html, render, useEffect, useMemo, useRef, useState } from './vendor/preact-htm.js';
 import {
   addDays, addMinutes, available, cell, DEFAULT_MARGIN, DURATIONS, host, invitation, missing, paypalUrl, phase, pricePerPerson,
-  SPORTS, suggest, till, VENUES, whatsappUrl,
+  SPORTS, suggest, till, VENUES, deadlines, whatsappUrl,
 } from './domain.js';
 import { Court, lineup } from './courts.js';
 
@@ -629,21 +629,19 @@ function Resize({ g, game, onSave }) {
 }
 
 function BookForm({ g, game, pick, onSave }) {
-  const min = (a, b) => (a < b ? a : b);
-  const initial = () => {
-    const kick = `${pick.day}T${pick.start}`, day = `${addDays(pick.day, -1)}T18:00`;
-    const soon = day > addMinutes(g.now, 60) ? day : min(addMinutes(kick, -60), kick);
-    return { day: pick.day, start: pick.start, minutes: game.minutes, place: game.place || VENUES[game.sport]?.name || '', cost: '', margin: DEFAULT_MARGIN, spots: Math.min(game.spots, Math.max(2, available(game, pick.day, pick.start).length)), price: null, payBy: soon > g.now ? soon : kick, cancelUntil: soon > g.now ? soon : kick };
-  };
+  const initial = () => ({ day: pick.day, start: pick.start, minutes: game.minutes, place: game.place || VENUES[game.sport]?.name || '', cost: '', margin: DEFAULT_MARGIN, spots: Math.min(game.spots, Math.max(2, available(game, pick.day, pick.start).length)), price: null, payBy: null, cancelUntil: null });
   const [f, setF] = useState(initial), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const set = (p) => setF((x) => ({ ...x, ...p }));
+  // Die Fristen wandern mit dem Termin mit, bis der Admin sie selbst setzt.
+  const due = f.day && TIME_OK.test(f.start) ? deadlines(f.day, f.start, g.now) : { payBy: '', cancelUntil: '' };
+  const payBy = f.payBy ?? due.payBy, cancelUntil = f.cancelUntil ?? due.cancelUntil;
   const cost = parseEuro(f.cost) || 0, auto = pricePerPerson(cost, f.margin, f.spots), price = f.price === null ? auto : parseEuro(f.price) || 0;
   const rest = price * f.spots - cost, can = TIME_OK.test(f.start) && f.day ? available(game, f.day, f.start, f.minutes).length : 0;
   const submit = async (e) => {
     e.preventDefault(); setError('');
     if (!f.cost.trim()) return setError('Was kostet der Platz? Trag 0 ein, wenn er nichts kostet.');
     setBusy(true);
-    try { await onSave({ ...f, cost, price, payBy: f.payBy, cancelUntil: f.cancelUntil }); } catch (x) { setError(x.message); setBusy(false); }
+    try { await onSave({ ...f, cost, price, payBy, cancelUntil }); } catch (x) { setError(x.message); setBusy(false); }
   };
   return html`<form novalidate onSubmit=${submit}>
     <p class="lead">Buch den Platz zuerst bei der Halle. Trag dann hier ein, was ausgemacht ist.${VENUES[game.sport] && html` <a target="_blank" rel="noopener noreferrer" href=${VENUES[game.sport].url}>${VENUES[game.sport].name} öffnen</a>`}</p>
@@ -659,8 +657,9 @@ function BookForm({ g, game, pick, onSave }) {
       <div class="sum"><label><span>Pro Person</span><span class="unit big"><input aria-label="Preis pro Person" inputmode="decimal" autocomplete="off" value=${f.price === null ? centsInput(auto) : f.price} onInput=${(e) => set({ price: e.target.value })} onBlur=${() => f.price !== null && set({ price: centsInput(price) })}/><i>€</i></span></label>
         <p>${cost || price ? html`${f.spots} mal ${euro(price)} sind ${euro(price * f.spots)}.<br/><b class=${rest < 0 ? 'neg' : ''}>${rest < 0 ? `Dir fehlen ${euro(-rest)}.` : `Dir bleiben ${euro(rest)}.`}</b>` : 'Trag ein, was der Platz kostet.'}</p></div>
       <p class="hint">Kosten und Marge siehst nur du. Die anderen sehen den Preis pro Person.</p></div>
-    <div class="row2"><${Field} label="Zahlen bis"><input type="datetime-local" value=${f.payBy} onInput=${(e) => set({ payBy: e.target.value })}/><//>
-      <${Field} label="Kostenlos absagen bis"><input type="datetime-local" value=${f.cancelUntil} onInput=${(e) => set({ cancelUntil: e.target.value })}/><//></div>
+    <div class="row2"><${Field} label="Zahlen bis"><input type="datetime-local" value=${payBy} onInput=${(e) => set({ payBy: e.target.value })}/><//>
+      <${Field} label="Kostenlos absagen bis"><input type="datetime-local" value=${cancelUntil} onInput=${(e) => set({ cancelUntil: e.target.value })}/><//></div>
+    <p class="hint">${due.short ? 'Bis zum Spiel sind es weniger als 48 Stunden. Prüf, ob du bei der Halle noch kostenlos stornieren kannst.' : 'Vorschlag für die Absage: 48 Stunden vorher. Prüf, bis wann du bei der Halle selbst stornieren kannst.'}</p>
     ${price > 0 && !g.paypal && html`<p class="err">Dir fehlt noch ein PayPal-Link. Trag ihn zuerst in der Gruppe ein.</p>`}
     ${error && html`<p class="err" role="alert">${error}</p>`}
     <footer><${Button} type="submit" busy=${busy}>Spiel fest eintragen<//></footer></form>`;

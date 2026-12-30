@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { act, available, joinGroup, newGroup, nowLocal, paypalHandle, paypalUrl, phase, pricePerPerson, suggest, till, view, whatsappCode } from '../app/domain.js';
+import { act, deadlines, available, joinGroup, newGroup, nowLocal, paypalHandle, paypalUrl, phase, pricePerPerson, suggest, till, view, whatsappCode } from '../app/domain.js';
 
 const NOW = '2027-01-04T10:00';
 const DAY = '2027-01-07';
@@ -202,4 +202,10 @@ test('Zahlung bestätigt: genau eine Mail an die Person', async () => {
   assert.deepEqual(r.mails.map((m) => [m.type, m.to]), [['paid', ['b']]]);
   assert.deepEqual(act(r.group, 'a', 'paid', { game: 'g1', uid: 'b' }, NOW).mails, []);
   assert.deepEqual(act(r.group, 'a', 'paid', { game: 'g1', uid: 'b', undo: true }, NOW).mails, []);
+});
+
+test('Fristen: 48 Stunden vorher absagen, bei kurzfristigen Spielen wie die Zahlung', () => {
+  assert.deepEqual(deadlines('2027-01-07', '19:00', NOW), { payBy: '2027-01-06T18:00', cancelUntil: '2027-01-05T19:00', short: false });
+  assert.deepEqual(deadlines('2027-01-05', '20:00', NOW), { payBy: '2027-01-04T18:00', cancelUntil: '2027-01-04T18:00', short: true });
+  assert.deepEqual(deadlines('2027-01-04', '10:30', NOW), { payBy: '2027-01-04T10:30', cancelUntil: '2027-01-04T10:30', short: true });
 });
