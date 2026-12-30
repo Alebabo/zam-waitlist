@@ -209,3 +209,16 @@ test('Fristen: 48 Stunden vorher absagen, bei kurzfristigen Spielen wie die Zahl
   assert.deepEqual(deadlines('2027-01-05', '20:00', NOW), { payBy: '2027-01-04T18:00', cancelUntil: '2027-01-04T18:00', short: true });
   assert.deepEqual(deadlines('2027-01-04', '10:30', NOW), { payBy: '2027-01-04T10:30', cancelUntil: '2027-01-04T10:30', short: true });
 });
+
+test('Spiel löschen: nur Admin, nie gebucht, nie mit offener Rückzahlung', async () => {
+  const open = setup();
+  assert.throws(() => A(open, 'b', 'remove'), /nur der Admin/);
+  const r = act(open, 'a', 'remove', { game: 'g1' }, NOW);
+  assert.equal(r.group.games.length, open.games.length - 1);
+  assert.deepEqual(r.mails, []);
+  const g = A(await booked(3), 'b', 'claim');
+  assert.throws(() => A(g, 'a', 'remove'), /zuerst ab/);
+  const off = A(g, 'a', 'callOff');
+  assert.throws(() => A(off, 'a', 'remove'), /Geld zurück/);
+  assert.equal(A(A(off, 'a', 'refunded', { uid: 'b' }), 'a', 'remove').games.length, 0);
+});

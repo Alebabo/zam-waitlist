@@ -312,6 +312,12 @@ const actions = {
     if (booked) for (const p of game.players) release(p, host(group, game));
     return [{ type: 'off', to: booked ? game.players.filter((p) => p.state !== 'out').map((p) => p.id) : others(group) }];
   }),
+  // Löscht endgültig. Gebuchte Spiele erst absagen, damit alle Bescheid wissen, und nie mit offener Rückzahlung.
+  remove: admin(({ group, game, now }) => {
+    need(phase(game, now) !== 'booked', 'Sag das Spiel zuerst ab, damit alle Bescheid bekommen.');
+    need(!game.players.some((p) => p.refund === 'due'), 'Schick zuerst das Geld zurück und hak es in der Kasse ab.');
+    group.games = group.games.filter((g) => g !== game);
+  }),
   paid: admin(({ group, game, args }) => {
     const p = game.players.find((x) => x.id === args.uid);
     need(p && p.id !== host(group, game) && !p.refund, 'Das lässt sich nicht ändern.');
