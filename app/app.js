@@ -3,6 +3,7 @@ import {
   addDays, addMinutes, available, cell, DEFAULT_MARGIN, DURATIONS, host, invitation, missing, paypalUrl, phase, pricePerPerson,
   SPORTS, suggest, till, VENUES, deadlines, whatsappUrl,
 } from './domain.js';
+import { BALLS } from './balls.js';
 import { Court, lineup } from './courts.js';
 
 const DEMO = globalThis.ZAM_DEMO || location.pathname.startsWith('/app/demo');
@@ -72,11 +73,12 @@ const WhatsApp = () => html`<svg class="i wa" viewBox="0 0 24 24" aria-hidden="t
 
 const PayPal = () => html`<svg class="i wa" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.607 4.653H8.941L6.645 19.251H1.82L4.862 0h7.995c3.754 0 6.375 2.294 6.473 5.513-.648-.478-2.105-.86-3.722-.86m6.57 5.546c0 3.41-3.01 6.853-6.958 6.853h-2.493L11.595 24H6.74l1.845-11.538h3.592c4.208 0 7.346-3.634 7.153-6.949a5.24 5.24 0 0 1 2.848 4.686M9.653 5.546h6.408c.907 0 1.942.222 2.363.541-.195 2.741-2.655 5.483-6.441 5.483H8.714Z"/></svg>`;
 
+// Wer kein Foto hat, bekommt einen Ball. Sorte und Farbe hängen an der Person und bleiben immer gleich.
 const TINTS = ['a', 'b', 'c', 'd', 'e'];
-const tint = (id) => TINTS[[...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7) % TINTS.length];
-const initials = (n) => { const w = n.split(' '); return (w[0][0] + (w.length > 1 ? w.at(-1)[0] : w[0][1] ?? '')).toUpperCase(); };
-const Avatar = ({ p, size = 40 }) => html`<span class=${`av av-${tint(p.id)}`} style=${`--s:${size}px`} title=${p.name}>
-  ${p.avatar ? html`<img src=${p.avatar} alt="" width=${size} height=${size}/>` : html`<span aria-hidden="true">${initials(p.name)}</span>`}</span>`;
+const hash = (id) => { const n = [...id].reduce((s, c) => Math.imul(s ^ c.charCodeAt(0), 16777619), 2166136261); return (n ^ (n >>> 15)) >>> 0; };
+const Ball = ({ n }) => { const b = BALLS[n % BALLS.length]; return html`<svg viewBox="0 0 100 100" aria-hidden="true">${b.soft && html`<path class="soft" d=${b.soft}/>`}${b.fill && html`<path d=${b.fill}/>`}<path class="seam" d=${b.line}/></svg>`; };
+const Avatar = ({ p, size = 40 }) => { const n = hash(p.id); return html`<span class=${`av av-${TINTS[n % 5]}`} style=${`--s:${size}px`} title=${p.name}>
+  ${p.avatar ? html`<img src=${p.avatar} alt="" width=${size} height=${size}/>` : html`<${Ball} n=${Math.floor(n / 5)}/>`}</span>`; };
 
 const Stack = ({ people, max = 6, size = 32 }) => html`<span class="stack">
   ${people.slice(0, max).map((p) => html`<${Avatar} key=${p.id} p=${p} size=${size}/>`)}
@@ -362,26 +364,31 @@ const inviteUrl = (code) => (DEMO ? `https://zamspielen.de/g/${code}` : `${locat
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); toast('Link kopiert'); } catch { prompt('Link kopieren:', text); }
 }
-/** Der Text zum Link, passend zu dem, was in der Gruppe gerade ansteht. */
+/** Der Text zum Link, passend zu dem, was in der Gruppe gerade ansteht. *fett* und _kursiv_ versteht WhatsApp. */
+const BALL = { fussball: '⚽', volleyball: '🏐', padel: '🎾', badminton: '🏸', squash: '🎾', basketball: '🏀' };
+const bold = (v) => `*${String(v).replace(/[*_~`]/g, ' ').trim()}*`, italic = (v) => `_${String(v).replace(/[*_~`]/g, ' ').trim()}_`;
 function shareText(g) {
   const live = g.games.filter((x) => ['open', 'booked'].includes(phase(x, g.now)));
   const set = live.find((x) => x.booking && x.players.filter((p) => p.state === 'in').length < x.booking.spots);
   if (set) {
-    const free = set.booking.spots - set.players.filter((p) => p.state === 'in').length;
-    return `Servus! Wir spielen ${SPORTS[set.sport].name} am ${dLong(set.booking.day)} um ${time(set.booking.start)} Uhr, ${set.booking.place}. ${free === 1 ? 'Ein Platz ist' : `${free} Plätze sind`} noch frei. Bist du dabei?`;
+    const b = set.booking, free = b.spots - set.players.filter((p) => p.state === 'in').length;
+    return `Servus! 👋 Wir spielen ${bold(SPORTS[set.sport].name)} ${BALL[set.sport]}\n\n📅 ${bold(`${dLong(b.day)}, ${time(b.start)} Uhr`)}\n📍 ${b.place}\n\n${bold(free === 1 ? 'Ein Platz ist noch frei.' : `${free} Plätze sind noch frei.`)} Bist du dabei?`;
   }
   const poll = live.find((x) => !x.booking);
-  if (poll) return `Servus! Wir suchen einen Termin für ${SPORTS[poll.sport].name}. Trag kurz ein, wann du kannst, dann nehmen wir den Tag, an dem die meisten Zeit haben.`;
-  return `Servus! Bei „${g.name}“ machen wir aus, wann wir das nächste Mal spielen. Komm dazu, dann bist du beim nächsten Termin dabei.`;
+  if (poll) return `Servus! 👋 Wir suchen einen Termin für ${bold(SPORTS[poll.sport].name)} ${BALL[poll.sport]}\n\nTrag kurz ein, ${bold('wann du kannst')}. 📅 Wir nehmen den Tag, an dem die meisten Zeit haben.\n\n${italic('Dauert keine Minute.')}`;
+  return `Servus! 👋 Komm in unsere Gruppe ${bold(g.name)} 🙌\n\nHier machen wir aus, wann wir das nächste Mal spielen. ${italic('Komm dazu, dann bist du beim nächsten Termin dabei.')}`;
 }
+/** Zeigt *fett* und _kursiv_ so, wie WhatsApp es darstellt. */
+const waText = (t) => t.split(/(\*[^*\n]+\*|_[^_\n]+_)/).map((x) => (/^\*.+\*$/.test(x) ? html`<b>${x.slice(1, -1)}</b>` : /^_.+_$/.test(x) ? html`<i>${x.slice(1, -1)}</i>` : x));
+
 function Invite({ g, onImage }) {
   const url = inviteUrl(g.code), short = url.replace(/^https?:\/\//, ''), text = shareText(g), card = invitation(g.name, g.people[g.adminId].name);
   return html`<div class="invite">
     <div class="bubble" aria-label="So sieht deine Nachricht aus"><img src=${g.image || globalThis.ZAM_SHARE || '/app/share.jpg'} alt=${g.image ? 'Gruppenbild' : ''}/>
       <div class="bubble-c"><b>${card.title}</b><span>${card.description}</span></div>
-      <p>${text}</p><code translate="no">${short}</code></div>
+      <p>${waText(text)}</p><code translate="no">${short}</code></div>
     ${g.isAdmin && !g.image && html`<button type="button" class="text" onClick=${onImage}>Eigenes Gruppenbild verwenden</button>`}
-    <a class="btn main" target="_blank" rel="noopener noreferrer" href=${`https://wa.me/?text=${encodeURIComponent(`${text}\n\n${url}`)}`}><${WhatsApp}/>In WhatsApp teilen</a>
+    <a class="btn main" target="_blank" rel="noopener noreferrer" href=${`https://api.whatsapp.com/send?text=${encodeURIComponent(`${text}\n\n${url}`)}`}><${WhatsApp}/>In WhatsApp teilen</a>
     <${Button} kind="ghost" onClick=${() => copy(url)}><${Icon} n="link"/>Link kopieren<//></div>`;
 }
 
