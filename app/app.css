@@ -415,6 +415,15 @@ a.add{text-decoration:none}
 .heat .p.pl.pr2{box-shadow:inset 0 0 0 3px var(--gelb)}
 
 .open>.col-main{display:block}
+.mine h2{font:inherit;text-transform:none;letter-spacing:0}
+.mine h2 button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:72px;padding:14px 16px;text-align:left;border-radius:8px;font:700 18px/1.25 var(--body,inherit)}
+.mine h2 small{display:block;margin-top:3px;font-size:15px;font-weight:500;color:var(--gruengrau)}
+.mine h2 .i{flex:none;width:24px;height:24px;transition:transform .2s}
+.mine h2 [aria-expanded=true] .i{transform:rotate(180deg)}
+.mine-b{padding:0 16px 18px}
+.mine-b[hidden]{display:none}
+.mine-b .lead{margin-top:0}
+.mine-b>.btn{width:100%;margin-top:16px}
 .open .lead{margin-bottom:14px}
 
 /* Vorschlag */
@@ -473,7 +482,15 @@ a.add{text-decoration:none}
   .new-game{width:auto;justify-self:start}
   .entry-art.photo{aspect-ratio:auto}
   .cols{grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
-  .cols.open{grid-template-columns:minmax(0,1fr) 340px}
+  .cols.open{grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto auto 1fr}
+  .open>.mine{grid-area:1/1}
+  .open.edit>.mine{grid-area:1/1/span 3}
+  .open>.all{grid-area:2/1/span 2}
+  .open>.best{grid-area:1/2/span 2}
+  .open>.answers{grid-area:3/2}
+  .mine h2 button{padding:14px 24px}
+  .mine-b{padding:0 24px 24px}
+  .mine-b>.btn{width:auto}
   .booked .col-side{display:grid;gap:16px;align-content:start}
   .ticket,.by-admin .ticket,.till{order:0}
   

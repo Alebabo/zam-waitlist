@@ -59,7 +59,7 @@ const hours = (m) => `${m} Minuten`;
 
 /* ---------- Bausteine ---------- */
 const ICONS = {
-  check: 'M4.5 12.5l5 5 10-11', close: 'M6 6l12 12M18 6L6 18', back: 'M14.5 5l-7 7 7 7', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14',
+  down: 'M5 9l7 7 7-7', check: 'M4.5 12.5l5 5 10-11', close: 'M6 6l12 12M18 6L6 18', back: 'M14.5 5l-7 7 7 7', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14',
   link: 'M10 14a4 4 0 0 0 5.7 0l3.5-3.5a4 4 0 0 0-5.7-5.7L12 6.3M14 10a4 4 0 0 0-5.7 0l-3.5 3.5a4 4 0 0 0 5.7 5.7l1.5-1.5',
   camera: 'M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z',
   people: 'M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 19.5c.4-3.6 3-5.5 6.5-5.5s6.1 1.9 6.5 5.5M16 5a3.3 3.3 0 0 1 0 6.2M18 14.5c2 .7 3.2 2.4 3.5 5',
@@ -581,9 +581,16 @@ function OpenGame({ g, game, me, act, setDlg }) {
   const answered = Object.keys(game.avail), miss = missing(g, game, g.now), cant = answered.filter((i) => !who.includes(i));
   const [busy, run] = useBusy();
   const best = pick && top[0] && pick.day === top[0].day && pick.start === top[0].start;
-  return html`<div class="cols open">
-    <section class="panel pad col-main"><h2>Wann kannst du?</h2><p class="lead">Wisch über die Stunden, in denen du Zeit hast.</p>
-      <${Paint} key=${game.days.join()} game=${game} uid=${me.id} now=${g.now} onSave=${(cells, none) => act('avail', { game: game.id, cells, none })}/></section>
+  // Immer nur ein Kalender: entweder deine Zeiten oder die von allen. Wer noch fehlt, startet bei seinen eigenen.
+  const mine = game.avail[me.id], [edit, setEdit] = useState(!mine), toggle = useRef();
+  useEffect(() => { if (!mine) setEdit(true); }, [!mine]);
+  const days = mine ? game.days.filter((d) => mine.cells.some((c) => c.startsWith(d))) : [];
+  const sum = !mine ? 'Du hast noch nichts eingetragen' : !days.length ? 'Du kannst an keinem Tag' : `Du kannst ${days.slice(0, 3).map((d) => `${dWeekday(d)} ${dDate(d)}`).join(', ')}${days.length > 3 ? ` und an ${plural(days.length - 3, 'weiteren Tag', 'weiteren Tagen')}` : ''}`;
+  return html`<div class=${`cols open${edit ? ' edit' : ''}`}>
+    <section class="panel mine"><h2><button ref=${toggle} type="button" aria-expanded=${edit} aria-controls="mine" onClick=${() => setEdit(!edit)}><span>${mine ? 'Verfügbarkeit anpassen' : 'Verfügbarkeit eintragen'}<small>${sum}</small></span><${Icon} n="down"/></button></h2>
+      <div id="mine" class="mine-b" hidden=${!edit}><p class="lead">Wisch über die Stunden, in denen du Zeit hast.</p>
+      <${Paint} key=${game.days.join()} game=${game} uid=${me.id} now=${g.now} onSave=${(cells, none) => act('avail', { game: game.id, cells, none })}/>
+      ${mine && html`<${Button} onClick=${() => { setEdit(false); toggle.current.focus(); }}>Fertig<//>`}</div></section>
     <section class="col-side best"><div class="best-top">
       ${pick ? html`<p>${best ? 'Zam schlägt vor' : 'Dein ausgewählter Termin'}</p><h2>${dMid(pick.day)}<br/>${time(pick.start)} Uhr</h2>
         <div class="fill" role="img" aria-label=${`${who.length} von ${game.spots} Leuten`}>${Array.from({ length: Math.min(game.spots, 30) }, (_, i) => html`<i key=${i} class=${i < who.length ? 'on' : ''}></i>`)}</div>
@@ -594,8 +601,8 @@ function OpenGame({ g, game, me, act, setDlg }) {
         ${top.length > 1 && html`<div class="alts"><p>Auch möglich</p>${top.filter((s) => s.day !== pick.day || s.start !== pick.start).slice(0, 2).map((s) => html`<button key=${s.day} type="button" onClick=${() => setOwn(s)}><span>${dMid(s.day)}, ${time(s.start)} Uhr</span><b>${s.who.length}</b></button>`)}</div>`}`
         : html`<p>Zam sucht</p><h2>Noch keine<br/>Zeiten da</h2><p class="best-n">Sobald die Ersten eintragen, wann sie können, steht hier der beste Termin.</p>`}
     </div>${VENUES[game.sport] && (!game.place || game.place === VENUES[game.sport].name) && html`<${Venue} sport=${game.sport} admin=${g.isAdmin} when=${pick}/>`}</section>
-    <section class="panel pad col-main"><h2>Alle zusammen</h2><p class="lead">Je dunkler, desto mehr Leute können. Tipp auf eine Stunde, um den Termin zu prüfen.</p>
-      <${Heat} g=${g} game=${game} pick=${pick} onPick=${(day, start) => setOwn({ day, start })}/></section>
+    ${!edit && html`<section class="panel pad col-main all"><h2>Wann alle können</h2><p class="lead">Je dunkler, desto mehr Leute können. Tipp auf eine Stunde, um den Termin zu prüfen.</p>
+      <${Heat} g=${g} game=${game} pick=${pick} onPick=${(day, start) => setOwn({ day, start })}/></section>`}
     <section class="col-side panel answers"><div class="side-head"><h2>${answered.length} von ${g.members.length} haben geantwortet</h2></div>
       ${miss.length > 0 ? html`<ul class="people">${miss.map((i) => html`<li key=${i}><${Avatar} p=${g.people[i]}/><span class="nm">${g.people[i].name}</span><span class="muted">fehlt</span></li>`)}</ul>
         ${g.isAdmin && html`<button type="button" class="add" disabled=${busy} onClick=${() => run(1, async () => { await act('remind', { game: game.id }); toast('Erinnerung verschickt'); })}>Per Mail erinnern</button>`}` : html`<p class="side-p">${answered.length === g.members.length ? 'Alle sind durch.' : g.isAdmin ? 'Nur du fehlst noch.' : `Nur ${first(g.people[g.adminId].name)} fehlt noch.`}</p>`}
