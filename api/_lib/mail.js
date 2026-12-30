@@ -35,24 +35,29 @@ export const sendCode = (email, code) => send([{
 const BALL = { fussball: '⚽', padel: '🎾', squash: '🎾', volleyball: '🏐', basketball: '🏀', badminton: '🏸' };
 
 const templates = {
-  poll: ({ group, game, sport, admin, ball }) => ({
+  poll: ({ group, game, sport, by, ball }) => ({
     subject: `${sport} mit ${group.name}: Wann kannst du? ${ball}`,
-    lines: [`${b(admin)} sucht einen Termin für ${b(sport)} mit ${i(group.name)}, geplant sind ${game.spots} Leute.`, 'Trag kurz ein, wann du Zeit hast. Zam findet dann den besten Termin.'],
+    lines: [`${b(by)} sucht einen Termin für ${b(sport)} mit ${i(group.name)}, geplant sind ${game.spots} Leute.`, 'Trag kurz ein, wann du Zeit hast. Zam findet dann den besten Termin.'],
     link: 'Zeiten eintragen',
   }),
-  'remind-poll': ({ group, sport, admin }) => ({
+  'remind-poll': ({ group, sport, by }) => ({
     subject: `Deine Zeiten fehlen noch: ${sport} mit ${group.name} ⏰`,
-    lines: [`${b(admin)} wartet noch auf deine Antwort für ${b(sport)} mit ${i(group.name)}.`, 'Dauert keine Minute, versprochen.'],
+    lines: [`${b(by)} wartet noch auf deine Antwort für ${b(sport)} mit ${i(group.name)}.`, 'Dauert keine Minute, versprochen.'],
     link: 'Zeiten eintragen',
   }),
-  'new-days': ({ group, sport, admin }) => ({
+  'new-days': ({ group, sport, by }) => ({
     subject: `Neue Tage für ${sport} mit ${group.name} 📅`,
-    lines: [`${b(admin)} hat die Tage für ${b(sport)} mit ${i(group.name)} geändert.`, 'Schau kurz, wann du kannst, und trag es ein.'],
+    lines: [`${b(by)} hat die Tage für ${b(sport)} mit ${i(group.name)} geändert.`, 'Schau kurz, wann du kannst, und trag es ein.'],
     link: 'Zeiten eintragen',
   }),
-  promoted: ({ group }) => ({
+  promoted: ({ group, admin }) => ({
     subject: `Du bist jetzt Admin von ${group.name} 💪`,
-    lines: [`Ab jetzt bist du ${b('Admin')} von ${i(group.name)}. Du setzt die Spiele an und buchst sie.`, `Trag am besten gleich deinen ${b('PayPal-Link')} ein, damit die anderen an dich zahlen können.`],
+    lines: [`Ab jetzt bist du ${b('Admin')} von ${i(group.name)}. Du kannst Spiele ansetzen, buchen und absagen und die Gruppe verwalten.`, `Das Geld läuft weiter über ${b(admin)}.`],
+    link: 'Zur Gruppe',
+  }),
+  cashier: ({ group }) => ({
+    subject: `Du hast jetzt die Kasse von ${group.name} 💶`,
+    lines: [`Ab jetzt läuft das Geld von ${i(group.name)} über ${b('dich')}.`, `Trag am besten gleich deinen ${b('PayPal-Link')} ein, damit die anderen an dich zahlen können.`],
     link: 'Zur Gruppe',
   }),
   booked: ({ game, sport, admin, player, ball }) => {
@@ -81,9 +86,9 @@ const templates = {
     lines: [`Deine Zahlung ist da. ${b(admin)} hat ${b(euro(game.booking.price))} von dir bekommen.`, `Wir sehen uns beim ${b(sport)}:`, `📅 ${b(when(game.booking))}\n📍 ${game.booking.place}`],
     link: 'Spiel ansehen',
   }),
-  'new-price': ({ game, sport, admin }) => ({
+  'new-price': ({ game, sport, by }) => ({
     subject: `Neuer Preis: ${euro(game.booking.price)} für ${sport} 💶`,
-    lines: [`${b(admin)} hat die Zahl der Leute für ${b(sport)} am ${when(game.booking)} geändert.`,
+    lines: [`${b(by)} hat die Zahl der Leute für ${b(sport)} am ${when(game.booking)} geändert.`,
       game.booking.price ? `Dein Anteil ist jetzt ${b(euro(game.booking.price))}. Zahl bitte bis ${b(stamp(game.booking.payBy))} per PayPal.` : `Du musst ${b('nichts mehr zahlen')}.`],
     link: 'Spiel ansehen',
   }),
@@ -103,14 +108,14 @@ const templates = {
       link: 'Zum Spiel',
     };
   },
-  dropped: ({ game, sport, admin }) => ({
+  dropped: ({ game, sport, by }) => ({
     subject: `Du bist nicht mehr eingetragen: ${sport}, ${when(game.booking)}`,
-    lines: [`${b(admin)} hat dich aus ${b(sport)} am ${when(game.booking)} ausgetragen.`, 'Falls du schon gezahlt hast, bekommst du das Geld zurück.'],
+    lines: [`${b(by)} hat dich aus ${b(sport)} am ${when(game.booking)} ausgetragen.`, 'Falls du schon gezahlt hast, bekommst du das Geld zurück.'],
     link: 'Spiel ansehen', bye: 'Bis zum nächsten Mal',
   }),
-  off: ({ game, sport, admin }) => ({
+  off: ({ game, sport, by }) => ({
     subject: `Abgesagt: ${sport}${game.booking ? `, ${when(game.booking)}` : ''} 😕`,
-    lines: [`Leider fällt ${b(sport)}${game.booking ? ` am ${when(game.booking)}` : ''} aus. ${admin} hat das Spiel abgesagt.`,
+    lines: [`Leider fällt ${b(sport)}${game.booking ? ` am ${when(game.booking)}` : ''} aus. ${by} hat das Spiel abgesagt.`,
       ...(game.booking?.price ? [`Was du gezahlt hast, bekommst du ${b('per PayPal zurück')}.`] : [])],
     link: 'Zur Gruppe', bye: 'Bis zum nächsten Mal',
   }),
@@ -124,7 +129,7 @@ export async function sendMails(mails, { group, code, users, site }) {
     for (const id of mail.to) {
       if (!users[id]) continue;
       const { subject, link, ...body } = templates[mail.type]({
-        group, game, sport: game && SPORTS[game.sport].name, ball: BALL[game?.sport] ?? '🙌', admin: users[group.adminId].name,
+        group, game, sport: game && SPORTS[game.sport].name, ball: BALL[game?.sport] ?? '🙌', admin: users[group.adminId].name, by: (users[mail.by] ?? users[group.adminId]).name,
         who: users[mail.who], player: game?.players.find((p) => p.id === id),
       });
       out.push({ from: FROM, to: users[id].email, subject, ...letter({ ...body, name: users[id].name.split(' ')[0], link: { text: link, url: `${site}/app/g/${code}${game ? `/${game.id}` : ''}` } }) });

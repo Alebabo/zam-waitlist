@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
-import { act, Err, joinGroup, newGroup, nowLocal, view } from '../app/domain.js';
+import { act, Err, isAdmin, joinGroup, newGroup, nowLocal, view } from '../app/domain.js';
 import { allow, hasDb, migrate, sql } from './_lib/db.js';
 import { sendCode, sendMails } from './_lib/mail.js';
 import { imageUrl } from './share.js';
@@ -185,7 +185,7 @@ const named = {
     const code = String(body.code), data = body.args?.image;
     const image = data === null ? null : readImage(data, 400_000);
     const { group } = await change(code, (g) => {
-      if (g.adminId !== user.id) throw new Http(403, 'Das kann nur der Admin.');
+      if (!isAdmin(g, user.id)) throw new Http(403, 'Das kann nur der Admin.');
       return { group: { ...g, image: image && Date.now().toString(36) } };
     }, (tx, id) => (image
       ? tx`insert into zam.group_images (group_id, bytes, type) values (${id}, ${image.bytes}, ${image.type})

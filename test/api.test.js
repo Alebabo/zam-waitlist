@@ -135,7 +135,7 @@ test('Gruppenbild und Link-Vorschau: nur Admin ändert, Crawler sehen es ohne An
   assert.equal(p.status, 200);
   assert.match(p.html, /og:title" content="Spiel mit bei Zam"/);
   const uid = group.members.find((m) => m.id !== group.adminId).id;
-  assert.equal((await admin('act', { code, action: 'promote', args: { uid } })).group.isAdmin, false);
+  assert.equal((await admin('act', { code, action: 'promote', args: { uid } })).group.isAdmin, true);
   assert.equal((await other('group', { code })).group.isAdmin, true);
   assert.ok(log.some((l) => l.startsWith('[mail] gast@example.com: Du bist jetzt Admin')));
 });

@@ -144,23 +144,24 @@ test('WhatsApp-Link: auch mitten im kopierten Text, sonst nichts', () => {
   for (const v of ['https://wa.me/49123', `https://evil.de/?chat.whatsapp.com/`, `https://evilchat.whatsapp.com.evil.de/${code}`, 'javascript:alert(1)']) assert.throws(() => whatsappCode(v), v);
 });
 
-test('Adminwechsel: erst nach der Abrechnung, dann genau ein neuer Admin ohne altes PayPal', async () => {
+test('Kasse übergeben: erst nach der Abrechnung, dann ohne altes PayPal', async () => {
   let g = await booked(3);
-  assert.throws(() => A(g, 'b', 'promote', { uid: 'b' }), /nur der Admin/);
-  assert.throws(() => A(g, 'a', 'promote', { uid: 'b' }), /abgerechnet/);
+  assert.throws(() => A(g, 'b', 'handover', { uid: 'b' }), /nur der Admin/);
+  assert.throws(() => A(g, 'a', 'handover', { uid: 'b' }), /abgerechnet/);
   const later = '2027-01-08T10:00';
-  assert.throws(() => A(g, 'a', 'promote', { uid: 'b' }, later), /abgerechnet/);
+  assert.throws(() => A(g, 'a', 'handover', { uid: 'b' }, later), /abgerechnet/);
   g = A(g, 'a', 'paid', { uid: 'b' }); g = A(g, 'a', 'paid', { uid: 'c' });
   const before = till(g, g.games[0]);
-  const r = act(g, 'a', 'promote', { uid: 'b' }, later);
-  assert.deepEqual(r.mails.map((m) => [m.type, m.to]), [['promoted', ['b']]]);
+  const r = act(g, 'a', 'handover', { uid: 'b' }, later);
+  assert.deepEqual(r.mails.map((m) => [m.type, m.to]), [['cashier', ['b']]]);
   g = r.group;
   assert.equal(g.adminId, 'b');
   assert.equal(g.paypal, '');
   assert.deepEqual(till(g, g.games[0]), before);
-  assert.throws(() => A(g, 'a', 'kick', { uid: 'c' }, later), /nur der Admin/);
+  assert.deepEqual(g.admins, ['a']);
+  assert.throws(() => A(g, 'a', 'handover', { uid: 'c' }, later), /gerade hat/);
   assert.equal(A(g, 'a', 'leave', {}, later).members.length, 2);
-  assert.throws(() => A(setup(), 'a', 'promote', { uid: 'fremd' }), /nicht in der Gruppe/);
+  assert.throws(() => A(setup(), 'a', 'handover', { uid: 'fremd' }), /nicht in der Gruppe/);
 });
 
 test('Tage ändern: passende Zeiten bleiben, alle anderen werden neu gefragt', () => {
@@ -222,15 +223,24 @@ test('Spiel löschen: nur Admin, nie gebucht, nie mit offener Rückzahlung', asy
   assert.equal(A(A(off, 'a', 'refunded', { uid: 'b' }), 'a', 'remove').games.length, 0);
 });
 
-test('Neuer Admin darf alles, der alte nichts mehr davon', () => {
-  const g = A(setup(), 'a', 'promote', { uid: 'b' });
-  assert.equal(view(g, 'b', {}).isAdmin, true);
+test('Mehrere Admins: alle dürfen alles, das Geld läuft über eine Person', () => {
+  const r = act(setup(), 'a', 'promote', { uid: 'b' }, NOW), g = r.group;
+  assert.deepEqual(r.mails.map((m) => [m.type, m.to]), [['promoted', ['b']]]);
+  assert.deepEqual([view(g, 'a', {}).isAdmin, view(g, 'b', {}).isAdmin, view(g, 'c', {}).isAdmin], [true, true, false]);
   let n = act(g, 'b', 'settings', { name: 'Neu', paypal: 'paypal.me/bneu' }, NOW).group;
+  assert.deepEqual([n.name, n.paypal], ['Neu', g.paypal]);
   n = A(n, 'b', 'resize', { spots: 3 });
-  n = A(n, 'b', 'book', BOOK);
-  n = A(n, 'b', 'callOff');
-  n = A(n, 'b', 'kick', { uid: 'c' });
-  n = A(n, 'b', 'promote', { uid: 'a' });
-  assert.equal(n.adminId, 'a');
-  for (const [k, v] of [['settings', {}], ['resize', { spots: 3 }], ['book', BOOK], ['callOff'], ['remove'], ['kick', { uid: 'c' }], ['promote', { uid: 'c' }], ['createGame', {}]]) assert.throws(() => A(g, 'a', k, v), /nur der Admin/, k);
+  const bk = act(n, 'b', 'book', { game: 'g1', ...BOOK }, NOW);
+  assert.deepEqual([bk.mails[0].by, bk.mails[0].to.includes('a'), bk.mails[0].to.includes('b')], ['b', true, false]);
+  n = bk.group;
+  const pays = (id) => n.games[0].players.find((p) => p.id === id)?.pay;
+  if (pays('b')) assert.equal(pays('b'), 'open');
+  assert.throws(() => A(n, 'b', 'kick', { uid: 'a' }), /läuft das Geld/);
+  assert.throws(() => A(n, 'b', 'demote', { uid: 'a' }), /läuft das Geld/);
+  assert.throws(() => A(n, 'b', 'handover', { uid: 'b' }), /gerade hat/);
+  assert.throws(() => A(n, 'a', 'leave'), /läuft das Geld/);
+  n = A(A(n, 'b', 'callOff'), 'b', 'promote', { uid: 'c' });
+  assert.deepEqual(A(n, 'b', 'kick', { uid: 'c' }).admins, ['b']);
+  assert.throws(() => A(A(n, 'c', 'demote', { uid: 'b' }), 'b', 'callOff'), /nur der Admin/);
+  for (const k of ['settings', 'resize', 'book', 'callOff', 'remove', 'kick', 'promote', 'demote', 'handover', 'createGame']) assert.throws(() => A(g, 'c', k, {}), /nur der Admin/, k);
 });

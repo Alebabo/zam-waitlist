@@ -22,7 +22,7 @@ const TYPES = ['booked', 'remind-pay', 'paid', 'new-price', 'moved-up', 'dropped
 test('Mails: normaler Text, nur fett, kursiv und Links, Eingaben bleiben Text', async () => {
   await sendCode('b@example.com', '482913');
   await sendMails([
-    ...['poll', 'remind-poll', 'new-days', 'off'].map((type) => ({ type, to: ['b'], gameId: 'o' })), { type: 'promoted', to: ['b'] },
+    ...['poll', 'remind-poll', 'new-days', 'off'].map((type) => ({ type, to: ['b'], gameId: 'o' })), { type: 'promoted', to: ['b'] }, { type: 'cashier', to: ['b'] },
     ...TYPES.map((type) => ({ type, to: ['b'], who: 'c', gameId: 'g' })), { type: 'booked', to: ['c'], gameId: 'g' },
   ], { group, code: 'abc', users, site: 'https://zamspielen.de' });
   const r = res();
@@ -32,7 +32,7 @@ test('Mails: normaler Text, nur fett, kursiv und Links, Eingaben bleiben Text', 
   await confirm({ method: 'POST', body: Object.fromEntries(q) }, c);
   assert.equal(c.code, 200);
 
-  assert.equal(sent.length, 17);
+  assert.equal(sent.length, 18);
   for (const m of sent) {
     const tags = new Set([...m.html.matchAll(/<\/?([a-z]+)/g)].map((x) => x[1]));
     for (const t of tags) assert.ok(['html', 'meta', 'body', 'p', 'b', 'i', 'a', 'br'].includes(t), `${m.subject}: ${t}`);
