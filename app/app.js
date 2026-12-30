@@ -185,9 +185,15 @@ function Entry({ invite, plain, children }) {
   </div>`;
 }
 
+/** Merkt sich, wohin der Code ging. Lädt der Browser neu, während man im Postfach ist, gilt er weiter. */
+const pending = {
+  get() { try { const p = JSON.parse(localStorage.getItem('zam-code')); return p && Date.now() - p.at < 600_000 ? p.email : ''; } catch { return ''; } },
+  set(email) { try { if (email) localStorage.setItem('zam-code', JSON.stringify({ email, at: Date.now() })); else localStorage.removeItem('zam-code'); } catch { /* privater Modus */ } },
+};
+
 function Login({ invite, onDone }) {
-  const [step, setStep] = useState('mail');
-  const [email, setEmail] = useState('');
+  const [step, setStep] = useState(() => (pending.get() ? 'code' : 'mail'));
+  const [email, setEmail] = useState(pending.get);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -200,8 +206,8 @@ function Login({ invite, onDone }) {
     setBusy(true); setError('');
     try { await fn(); } catch (e) { setError(e.message); setCode(''); codeRef.current?.focus(); } finally { setBusy(false); }
   };
-  const start = () => attempt(async () => { await api('start', { email }); setStep('code'); setCode(''); setWait(30); });
-  const verify = (c) => attempt(async () => onDone((await api('verify', { email, code: c })).me));
+  const start = () => attempt(async () => { await api('start', { email }); pending.set(email); setStep('code'); setCode(''); setWait(30); });
+  const verify = (c) => attempt(async () => { const d = await api('verify', { email, code: c }); pending.set(''); onDone(d.me); });
 
   if (step === 'mail') return html`<${Entry} invite=${invite}>
     <h1>${invite ? html`${invite.name}` : 'Servus bei Zam'}</h1>
@@ -224,7 +230,7 @@ function Login({ invite, onDone }) {
       <${Button} type="submit" busy=${busy} disabled=${code.length < 6}>${busy ? 'Einen Moment …' : 'E-Mail bestätigen'}<//>
     </form>
     <div class="under"><button type="button" class="text" disabled=${wait > 0 || busy} onClick=${start}>${wait ? `Neuer Code in ${wait} s` : 'Neuen Code schicken'}</button>
-      <button type="button" class="text" onClick=${() => { setStep('mail'); setError(''); }}>Andere E-Mail</button></div><//>`;
+      <button type="button" class="text" onClick=${() => { pending.set(''); setStep('mail'); setError(''); }}>Andere E-Mail</button></div><//>`;
 }
 
 /** Schneidet auf das Zielformat zu und verkleinert, bevor irgendetwas hochgeladen wird. */

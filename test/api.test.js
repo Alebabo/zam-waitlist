@@ -150,3 +150,16 @@ test('Fremde Formulare und Methoden werden abgelehnt', opt, async () => {
   assert.equal((await fetch(`${base}/api/app`)).status, 405);
   assert.equal((await client()('constructor')).status, 401);
 });
+
+test('Angemeldet bleiben: jeder Besuch verlängert um ein Jahr, höchstens einmal am Tag', opt, async () => {
+  const c = await login('bleibt@example.com', 'Bea'), call = () => fetch(`${base}/api/app`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie: c.cookie() }, body: '{"op":"me"}' });
+  assert.equal((await call()).headers.get('set-cookie'), null);
+  await sql`update zam.sessions set expires_at = now() + interval '3 days' where user_id = (select id from zam.users where email = 'bleibt@example.com')`;
+  const r = await call();
+  assert.match(r.headers.get('set-cookie'), /Max-Age=31536000/);
+  assert.equal(r.headers.get('set-cookie').split(';')[0], c.cookie());
+  const [s] = await sql`select expires_at > now() + interval '364 days' as ok from zam.sessions where user_id = (select id from zam.users where email = 'bleibt@example.com')`;
+  assert.equal(s.ok, true);
+  await sql`update zam.sessions set expires_at = now() - interval '1 second' where user_id = (select id from zam.users where email = 'bleibt@example.com')`;
+  assert.equal((await (await call()).json()).me, null);
+});

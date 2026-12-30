@@ -5,7 +5,7 @@ import { sendCode, sendMails } from './_lib/mail.js';
 import { imageUrl } from './share.js';
 
 const COOKIE = 'zam_session';
-const DAYS = 60;
+const DAYS = 365; // Verlängert sich bei jedem Besuch, siehe me()
 const SECRET = process.env.RESEND_API_KEY || 'nur-lokal';
 const sha = (v) => createHash('sha256').update(v).digest('hex');
 const codeHash = (email, code) => createHmac('sha256', SECRET).update(`login:${email}:${code}`).digest('hex');
@@ -77,7 +77,17 @@ function readImage(dataUrl, max = 150_000) {
 
 // ---- ohne Anmeldung ----
 const open = {
-  async me({ user }) { return { me: user && me(user) }; },
+  async me({ user, req, res }) {
+    if (user) {
+      // Höchstens einmal am Tag verlängern. Wer Zam benutzt, muss sich so nie neu anmelden.
+      const token = cookie(req);
+      const [renewed] = await sql`
+        update zam.sessions set expires_at = now() + ${DAYS} * interval '1 day'
+        where hash = ${sha(token)} and expires_at < now() + ${DAYS - 1} * interval '1 day' returning hash`;
+      if (renewed) setCookie(req, res, token, DAYS);
+    }
+    return { me: user && me(user) };
+  },
 
   async invite({ body }) {
     const [row] = await sql`select data from zam.groups where code = ${String(body.code)}`;

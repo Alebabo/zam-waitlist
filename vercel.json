@@ -1,6 +1,10 @@
 {
   "regions": ["fra1"],
   "functions": { "api/share.js": { "includeFiles": "app/index.html" } },
+  "redirects": [
+    { "source": "/:area(app|g)/:path*", "has": [{ "type": "host", "value": "live.zamspielen.de" }], "destination": "https://zamspielen.de/:area/:path*", "permanent": false },
+    { "source": "/:area(app|g)/:path*", "has": [{ "type": "host", "value": "zam-waitlist.vercel.app" }], "destination": "https://zamspielen.de/:area/:path*", "permanent": false }
+  ],
   "rewrites": [
     {
       "source": "/",
