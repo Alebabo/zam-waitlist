@@ -65,6 +65,23 @@ export function whatsappCode(input) {
   need(m, 'Das ist kein WhatsApp-Gruppenlink. Er beginnt mit chat.whatsapp.com/');
   return m[1];
 }
+/** Nimmt einen Google-Maps-Link, auch mitten im geteilten Text. Andere Ziele bleiben draußen. */
+export function mapsUrl(input) {
+  const raw = String(input ?? '').trim();
+  if (!raw) return '';
+  for (const word of raw.split(/\s+/)) {
+    if (!/^(https?:\/\/)?[a-z.]*(google|goo)\./i.test(word)) continue;
+    let u;
+    try { u = new URL(/^https?:/i.test(word) ? word : `https://${word}`); } catch { continue; }
+    const google = /^(www\.)?google\.(com?\.)?[a-z]{2,3}$/.test(u.hostname), maps = /^maps\.google\.(com?\.)?[a-z]{2,3}$/.test(u.hostname);
+    const ok = u.hostname === 'maps.app.goo.gl' ? u.pathname.length > 1
+      : u.hostname === 'goo.gl' ? u.pathname.startsWith('/maps/') : maps || (google && /^\/maps(\/|$)/.test(u.pathname));
+    if (!ok || u.username || u.password || u.port || u.href.length > 1500) continue;
+    u.protocol = 'https:';
+    return u.href;
+  }
+  throw new Err('Das ist kein Google-Maps-Link. Tipp in Google Maps auf „Teilen“ und kopier den Link.');
+}
 export const whatsappUrl = (code) => `https://chat.whatsapp.com/${code}`;
 
 /** Preis pro Person in Cent: die Platzkosten geteilt durch alle, auf den Cent aufgerundet. */
@@ -266,7 +283,7 @@ const actions = {
     need((to - from) * 60 >= args.minutes, 'Das Zeitfenster ist kürzer als das Spiel.');
     need(group.games.filter((g) => ['open', 'booked'].includes(phase(g, now))).length < 8, 'Es laufen schon acht Spiele. Schließ erst eins ab.');
     group.games.push({
-      id: args.id, sport: args.sport, place: text(args.place, 80), days, from, to, minutes: args.minutes,
+      id: args.id, sport: args.sport, place: text(args.place, 80), map: mapsUrl(args.map), days, from, to, minutes: args.minutes,
       spots: int(args.spots, 2, 30, 'Es braucht 2 bis 30 Leute.'),
       status: 'open', at: now, avail: {}, booking: null, players: [], remindedAt: null,
     });
@@ -293,6 +310,7 @@ const actions = {
     const minutes = int(args.minutes, 30, 240, 'Prüfe die Spieldauer.');
     const place = text(args.place, 80);
     need(place, 'Wo wird gespielt? Trag den Ort ein.');
+    const map = 'map' in args ? mapsUrl(args.map) : game.map ?? '';
     const cost = int(args.cost, 0, 200000, 'Prüfe die Platzkosten.');
     const price = int(args.price, 0, 50000, 'Prüfe den Preis pro Person.');
     const spots = int(args.spots, 2, 30, 'Es braucht 2 bis 30 Leute.');
@@ -300,7 +318,7 @@ const actions = {
     need(STAMP.test(args.payBy) && args.payBy > now && args.payBy <= start, 'Die Zahlungsfrist muss zwischen jetzt und Anpfiff liegen.');
     need(STAMP.test(args.cancelUntil) && args.cancelUntil <= start, 'Die Absagefrist muss vor dem Anpfiff liegen.');
     Object.assign(game, {
-      status: 'booked',
+      status: 'booked', map,
       booking: { day: args.day, start: args.start, minutes, place, cost, price, spots, payBy: args.payBy, cancelUntil: args.cancelUntil, at: now },
       remindedAt: null,
     });
@@ -312,6 +330,10 @@ const actions = {
       at: game.avail[id].at,
     }));
     return [{ type: 'booked', to: others(group, uid) }];
+  }),
+  map: admin(({ game, now, args }) => {
+    need(['open', 'booked'].includes(phase(game, now)), 'Das Spiel ist schon vorbei.');
+    game.map = mapsUrl(args.map);
   }),
   unbook: admin(({ group, game, now }) => {
     need(phase(game, now) === 'booked', 'Hier gibt es keine Buchung.');

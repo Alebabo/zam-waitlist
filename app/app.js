@@ -60,6 +60,7 @@ const hours = (m) => `${m} Minuten`;
 
 /* ---------- Bausteine ---------- */
 const ICONS = {
+  pin: 'M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 0 1 13 0c0 5.2-6.5 11-6.5 11zM12 12.4a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8z',
   down: 'M5 9l7 7 7-7', check: 'M4.5 12.5l5 5 10-11', close: 'M6 6l12 12M18 6L6 18', back: 'M14.5 5l-7 7 7 7', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14',
   link: 'M10 14a4 4 0 0 0 5.7 0l3.5-3.5a4 4 0 0 0-5.7-5.7L12 6.3M14 10a4 4 0 0 0-5.7 0l-3.5 3.5a4 4 0 0 0 5.7 5.7l1.5-1.5',
   camera: 'M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z',
@@ -474,6 +475,18 @@ function DayPicker({ value, onChange, today }) {
     <${Field} label="Ab welchem Tag?"><span class="date"><input type="date" name="from" value=${start} min=${today} max=${last} onChange=${(e) => jump(e.target.value)}/><${Icon} n="cal"/></span><//>
     <fieldset><legend class="lb">Welche Tage kommen infrage?</legend><div class="days">${Array.from({ length: 14 }, (_, i) => addDays(start, i)).map((d) => html`<label key=${d}><input type="checkbox" checked=${value.includes(d)} onChange=${() => onChange(value.includes(d) ? value.filter((x) => x !== d) : [...value, d].sort())}/><span>${dWeekday(d)}<b>${dDate(d)}</b></span></label>`)}</div></fieldset></div>`;
 }
+const MapField = ({ value, onInput }) => html`<${Field} label="Google-Maps-Link, freiwillig" hint="In Google Maps den Ort öffnen, auf „Teilen“ tippen und den Link kopieren."><input name="map" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" placeholder="maps.app.goo.gl/…" value=${value} onInput=${(e) => onInput(e.target.value)}/><//>`;
+/** Neuer Ort: Ein Link, der noch zum alten gehört, fällt weg. */
+const moved = (f, place, was) => (was.map && f.map === was.map && !place.startsWith(was.place) ? { place, map: '' } : { place });
+
+function EditMap({ game, onSave }) {
+  const [map, setMap] = useState(game.map ?? ''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  return html`<form novalidate onSubmit=${async (e) => { e.preventDefault(); setBusy(true); setError(''); try { await onSave(map); } catch (x) { setError(x.message); setBusy(false); } }}>
+    <${MapField} value=${map} onInput=${setMap}/>
+    ${error && html`<p class="err" role="alert">${error}</p>`}
+    <footer><${Button} type="submit" busy=${busy}>Speichern<//></footer></form>`;
+}
+
 function EditDays({ g, game, onSave }) {
   const today = g.now.slice(0, 10), keep = game.days.filter((d) => d >= today);
   const [days, setDays] = useState(keep.length ? keep : Array.from({ length: 7 }, (_, i) => addDays(today, i + 1)));
@@ -490,7 +503,7 @@ function NewGame({ g, onSave }) {
   const last = g.games.at(-1), today = g.now.slice(0, 10);
   const [f, setF] = useState(() => ({
     sport: last?.sport ?? 'fussball', days: Array.from({ length: 7 }, (_, i) => addDays(today, i + 1)),
-    from: last?.from ?? 17, to: last?.to ?? 22, minutes: last?.minutes ?? 60, spots: last?.spots ?? 10, place: last?.place ?? '',
+    from: last?.from ?? 17, to: last?.to ?? 22, minutes: last?.minutes ?? 60, spots: last?.spots ?? 10, place: last?.place ?? '', map: last?.map ?? '',
   }));
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const set = (p) => setF((x) => ({ ...x, ...p }));
@@ -504,7 +517,8 @@ function NewGame({ g, onSave }) {
         <select aria-label="Spätestens" value=${f.to} onChange=${(e) => set({ to: +e.target.value })}>${Array.from({ length: 24 - f.from }, (_, i) => f.from + 1 + i).map((h) => html`<option key=${h} value=${h}>${h} Uhr</option>`)}</select></div></fieldset>
       <fieldset><legend class="lb">Spieldauer in Minuten</legend><${Segments} label="Spieldauer" options=${DURATIONS.map((m) => [m, `${m}`])} value=${f.minutes} onChange=${(minutes) => set({ minutes })}/></fieldset></div>
     <div class="row2"><fieldset><legend class="lb">Leute auf dem Platz</legend><${Stepper} label="Leute" value=${f.spots} min=${2} max=${30} onChange=${(spots) => set({ spots })}/></fieldset>
-      <${Field} label="Ort, falls schon klar"><input name="place" autocomplete="off" maxlength="80" placeholder=${VENUES[f.sport]?.name ?? 'Halle oder Platz'} value=${f.place} onInput=${(e) => set({ place: e.target.value })}/><//></div>
+      <${Field} label="Ort, falls schon klar"><input name="place" autocomplete="off" maxlength="80" placeholder=${VENUES[f.sport]?.name ?? 'Halle oder Platz'} value=${f.place} onInput=${(e) => set(moved(f, e.target.value, last ?? {}))}/><//></div>
+    <${MapField} value=${f.map} onInput=${(map) => set({ map })}/>
     ${error && html`<p class="err" role="alert">${error}</p>`}
     <footer><${Button} type="submit" busy=${busy}>Zeiten abfragen<//></footer></form>`;
 }
@@ -649,7 +663,7 @@ function Resize({ g, game, onSave }) {
 }
 
 function BookForm({ g, game, pick, onSave }) {
-  const initial = () => ({ day: pick.day, start: pick.start, minutes: game.minutes, place: game.place || VENUES[game.sport]?.name || '', cost: '', spots: Math.min(game.spots, Math.max(2, available(game, pick.day, pick.start).length)), price: null, payBy: null, cancelUntil: null });
+  const initial = () => ({ day: pick.day, start: pick.start, minutes: game.minutes, place: game.place || VENUES[game.sport]?.name || '', map: game.map ?? '', cost: '', spots: Math.min(game.spots, Math.max(2, available(game, pick.day, pick.start).length)), price: null, payBy: null, cancelUntil: null });
   const [f, setF] = useState(initial), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const set = (p) => setF((x) => ({ ...x, ...p }));
   // Die Fristen wandern mit dem Termin mit, bis der Admin sie selbst setzt.
@@ -669,7 +683,8 @@ function BookForm({ g, game, pick, onSave }) {
       <${Field} label="Anpfiff"><input type="time" value=${f.start} onInput=${(e) => set({ start: e.target.value })}/><//>
       <${Field} label="Dauer"><select value=${f.minutes} onChange=${(e) => set({ minutes: +e.target.value })}>${[...new Set([60, 90, 120, game.minutes])].sort((a, b) => a - b).map((m) => html`<option key=${m} value=${m}>${hours(m)}</option>`)}</select><//></div>
     <p class=${`avail-n${can < f.spots ? ' few' : ''}`}>${can >= f.spots ? `Zu dieser Zeit können ${can} Leute.` : `Zu dieser Zeit ${can === 1 ? 'kann 1 Person' : `können ${can} Leute`}, du planst mit ${f.spots}.`}</p>
-    <${Field} label="Ort"><input name="place" autocomplete="off" maxlength="80" placeholder="Halle, Platz 2" value=${f.place} onInput=${(e) => set({ place: e.target.value })}/><//>
+    <${Field} label="Ort"><input name="place" autocomplete="off" maxlength="80" placeholder="Halle, Platz 2" value=${f.place} onInput=${(e) => set(moved(f, e.target.value, game))}/><//>
+    <${MapField} value=${f.map} onInput=${(map) => set({ map })}/>
     <div class="price"><div class="row2">
       <${Field} label="Platz kostet"><span class="unit"><input inputmode="decimal" autocomplete="off" placeholder="80,00" value=${f.cost} onInput=${(e) => set({ cost: e.target.value, price: null })}/><i>€</i></span><//>
       <div class="field"><span class="lb">Leute</span><${Stepper} label="Leute" value=${f.spots} min=${2} max=${30} onChange=${(spots) => set({ spots, price: null })}/></div></div>
@@ -690,7 +705,7 @@ function ics(g, game) {
   if (DEMO) return toast('In der App lädst du hier den Kalendereintrag');
   const b = game.booking, s = `${b.day}T${b.start}`, z = (x) => `${x.replace(/[-:]/g, '')}00`, t = (x) => x.replace(/([\\,;])/g, '\\$1');
   const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Zam//DE', 'BEGIN:VEVENT', `UID:${game.id}@zamspielen.de`, `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g, '')}`,
-    `DTSTART:${z(s)}`, `DTEND:${z(addMinutes(s, b.minutes))}`, `SUMMARY:${t(`${SPORTS[game.sport].name}, ${g.name}`)}`, `LOCATION:${t(b.place)}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    `DTSTART:${z(s)}`, `DTEND:${z(addMinutes(s, b.minutes))}`, `SUMMARY:${t(`${SPORTS[game.sport].name}, ${g.name}`)}`, `LOCATION:${t(b.place)}`, ...(game.map ? [`DESCRIPTION:${t(game.map)}`] : []), 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type: 'text/calendar' })); a.download = 'zam.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
@@ -767,11 +782,12 @@ function BookedGame({ g, game, me, act, setDlg }) {
 function GamePage({ g, game, me, act }) {
   const [dlg, setDlg] = useState(null), close = () => setDlg(null), b = game.booking, ph = phase(game, g.now), s = SPORTS[game.sport].name;
   const late = b && g.now > b.cancelUntil, mine = game.players.find((p) => p.id === me.id);
-  const id = { game: game.id };
+  const id = { game: game.id }, live = ['open', 'booked'].includes(ph);
   const someonePaid = game.players.some((p) => p.id !== host(g, game) && p.pay !== 'open');
   return html`<${Shell} me=${me} back=${{ to: `/app/g/${g.code}`, label: g.name }}>
     <div class="head game-head"><div><h1 class="page big">${b ? html`${dMid(b.day)}, ${time(b.start)} Uhr` : s}</h1>
-      <p class="sub">${b ? `${s}, ${hours(b.minutes)}. ${b.place}` : `${hours(game.minutes)} mit ${game.spots} Leuten${game.place ? `. ${game.place}` : ''}`}</p></div>
+      <p class="sub">${b ? `${s}, ${hours(b.minutes)}. ${b.place}` : `${hours(game.minutes)} mit ${game.spots} Leuten${game.place ? `. ${game.place}` : ''}`}</p>
+      ${(game.map || (g.isAdmin && live)) && html`<p class="where">${game.map && html`<a class="text" target="_blank" rel="noopener noreferrer" href=${game.map}><${Icon} n="pin"/>In Google Maps öffnen</a>`}${g.isAdmin && live && html`<button type="button" class=${`text${game.map ? ' quiet' : ''}`} onClick=${() => setDlg({ t: 'map' })}>${game.map ? 'Ändern' : html`<${Icon} n="pin"/>Google-Maps-Link hinzufügen`}</button>`}</p>`}</div>
       ${g.isAdmin && ['open', 'booked'].includes(ph) && html`<div class="g-acts">${ph === 'open' && html`<${Button} kind="ghost sm" onClick=${() => setDlg({ t: 'days' })}><${Icon} n="cal"/>Tage ändern<//>`}<${Button} kind="ghost sm" onClick=${() => setDlg({ t: 'resize' })}><${Icon} n="people"/>Teilnehmer: ${b?.spots ?? game.spots}<//></div>`}
       ${ph === 'off' && html`<span class="stamp">Abgesagt</span>`}${ph === 'played' && html`<span class="stamp done">Gespielt</span>`}</div>
     ${b ? html`<${BookedGame} ...${{ g, game, me, act, setDlg }}/>` : ph === 'open' ? html`<${OpenGame} ...${{ g, game, me, act, setDlg }}/>`
@@ -781,6 +797,7 @@ function GamePage({ g, game, me, act }) {
     ${dlg?.t === 'book' && html`<${Dialog} wide title="Spiel buchen" onClose=${close}><${BookForm} g=${g} game=${game} pick=${dlg.pick} onSave=${async (v) => { await act('book', { ...id, ...v }); close(); scrollTo(0, 0); toast('Das Spiel steht. Alle bekommen eine Mail'); }}/><//>`}
     ${dlg?.t === 'resize' && html`<${Dialog} title="Teilnehmerzahl" onClose=${close}><${Resize} g=${g} game=${game} onSave=${async (v) => { await act('resize', { ...id, ...v }); close(); toast('Teilnehmerzahl geändert'); }}/><//>`}
     ${dlg?.t === 'paid' && mine?.pay === 'open' && html`<${Confirm} kind="main" title="Hat es geklappt?" no="Noch nicht" yes="Ja, gezahlt" text=${`Hast du ${euro(b.price)} an ${first(g.people[g.adminId].name)} geschickt? Dann geben wir Bescheid. Sobald das Geld bestätigt ist, bekommst du eine Mail.`} onYes=${async () => { await act('claim', id); toast('Zahlung gemeldet'); }} onClose=${close}/>`}
+    ${dlg?.t === 'map' && html`<${Dialog} title="Google-Maps-Link" onClose=${close}><${EditMap} game=${game} onSave=${async (map) => { await act('map', { ...id, map }); close(); toast(map.trim() ? 'Link gespeichert' : 'Link entfernt'); }}/><//>`}
     ${dlg?.t === 'days' && html`<${Dialog} title="Tage ändern" onClose=${close}><${EditDays} g=${g} game=${game} onSave=${async (days) => { await act('days', { ...id, days }); close(); toast('Tage geändert'); }}/><//>`}
     ${dlg?.t === 'cancel' && html`<${Confirm} title=${mine?.state === 'wait' ? 'Von der Warteliste streichen?' : 'Wirklich absagen?'} yes=${mine?.state === 'wait' ? 'Streichen' : 'Absagen'} text=${mine?.state === 'wait' ? 'Du rückst dann nicht mehr nach.' : mine?.id === host(g, game) ? 'Dein Platz wird frei. Das Spiel läuft weiter.' : !b.price ? 'Dein Platz wird frei.' : late ? `Die Frist ist seit ${at(b.cancelUntil)} vorbei. ${euro(b.price)} musst du nur dann nicht zahlen, wenn jemand für dich einspringt.` : mine?.pay === 'open' ? 'Dein Platz wird frei. Du musst nichts zahlen.' : `Dein Platz wird frei und du bekommst ${euro(b.price)} zurück.`} onYes=${async () => { await act('cancel', id); toast('Du hast abgesagt'); }} onClose=${close}/>`}
     ${dlg?.t === 'drop' && html`<${Confirm} title=${`${first(dlg.p.name)} austragen?`} text="Der Platz wird frei. Wer auf der Warteliste steht, rückt nach. Schon gezahltes Geld schickst du zurück." yes="Austragen" onYes=${() => act('drop', { ...id, uid: dlg.p.id })} onClose=${close}/>`}

@@ -1,11 +1,12 @@
 import { SPORTS } from '../../app/domain.js';
-import { b, i, letter } from './letter.js';
+import { a, b, i, letter } from './letter.js';
 
 const API = 'https://api.resend.com';
 const FROM = process.env.RESEND_FROM || 'Zam <noreply@zamspielen.de>';
 
 const euro = (cents) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(cents / 100);
 const day = (d) => new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(d));
+const where = (game) => game.booking.place + (game.map ? `\n🗺️ ${a('In Google Maps öffnen', game.map)}` : '');
 const when = (k) => `${day(k.day)}, ${k.start} Uhr`;
 const stamp = (s) => `${day(s.slice(0, 10))}, ${s.slice(11)} Uhr`;
 
@@ -66,7 +67,7 @@ const templates = {
       subject: `${sport} steht: ${when(k)} ${ball}`,
       lines: [
         `${b(`${sport} steht!`)} 🎉`,
-        `📅 ${b(when(k))}\n📍 ${k.place}`,
+        `📅 ${b(when(k))}\n📍 ${where(game)}`,
         ...(inside
           ? [k.price ? `Du bist dabei. Dein Anteil sind ${b(euro(k.price))}, bitte per PayPal an ${admin} bis ${b(stamp(k.payBy))}.` : 'Du bist dabei.',
             i(`Kostenlos absagen kannst du bis ${stamp(k.cancelUntil)}.`)]
@@ -83,7 +84,7 @@ const templates = {
   }),
   paid: ({ game, sport, admin }) => ({
     subject: `Zahlung bestätigt: ${euro(game.booking.price)} für ${sport} ✅`,
-    lines: [`Deine Zahlung ist da. ${b(admin)} hat ${b(euro(game.booking.price))} von dir bekommen.`, `Wir sehen uns beim ${b(sport)}:`, `📅 ${b(when(game.booking))}\n📍 ${game.booking.place}`],
+    lines: [`Deine Zahlung ist da. ${b(admin)} hat ${b(euro(game.booking.price))} von dir bekommen.`, `Wir sehen uns beim ${b(sport)}:`, `📅 ${b(when(game.booking))}\n📍 ${where(game)}`],
     link: 'Spiel ansehen',
   }),
   'new-price': ({ game, sport, by }) => ({
@@ -94,7 +95,7 @@ const templates = {
   }),
   'moved-up': ({ game, sport, admin }) => ({
     subject: `Du bist nachgerückt: ${sport}, ${when(game.booking)} 🙌`,
-    lines: [`Ein Platz ist frei geworden und ${b('du bist dabei')}! 🎉`, `📅 ${b(when(game.booking))}\n📍 ${game.booking.place}`,
+    lines: [`Ein Platz ist frei geworden und ${b('du bist dabei')}! 🎉`, `📅 ${b(when(game.booking))}\n📍 ${where(game)}`,
       ...(game.booking.price ? [`Dein Anteil sind ${b(euro(game.booking.price))}, bitte per PayPal an ${admin}.`] : []), i('Passt es doch nicht? Dann sag bitte gleich ab.')],
     link: 'Spiel ansehen',
   }),

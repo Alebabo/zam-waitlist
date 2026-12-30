@@ -40,6 +40,8 @@ main{padding-top:24px!important;padding-bottom:calc(48px + env(safe-area-inset-b
 .hint{font-size:14px;line-height:1.4}
 .head{display:flex;flex-direction:column;align-items:flex-start;gap:16px;margin-bottom:24px}
 .sub{margin-top:10px;color:var(--gruengrau);font-size:17px}
+.where{display:flex;flex-wrap:wrap;gap:0 18px;margin-top:4px}
+.where .text{display:inline-flex;align-items:center;gap:7px;font-size:16px}
 .flag{display:inline-block;padding:5px 9px;border-radius:5px;background:var(--gelb);color:var(--tanne);font-weight:700;font-size:15px;line-height:1.3}
 
 /* Buttons */

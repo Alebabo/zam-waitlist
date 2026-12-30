@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { act, deadlines, available, joinGroup, newGroup, nowLocal, paypalHandle, paypalUrl, phase, pricePerPerson, suggest, till, view, whatsappCode } from '../app/domain.js';
+import { act, deadlines, available, joinGroup, newGroup, nowLocal, paypalHandle, paypalUrl, phase, pricePerPerson, suggest, till, view, whatsappCode, mapsUrl } from '../app/domain.js';
 
 const NOW = '2027-01-04T10:00';
 const DAY = '2027-01-07';
@@ -243,4 +243,19 @@ test('Mehrere Admins: alle dürfen alles, das Geld läuft über eine Person', ()
   assert.deepEqual(A(n, 'b', 'kick', { uid: 'c' }).admins, ['b']);
   assert.throws(() => A(A(n, 'c', 'demote', { uid: 'b' }), 'b', 'callOff'), /nur der Admin/);
   for (const k of ['settings', 'resize', 'book', 'callOff', 'remove', 'kick', 'promote', 'demote', 'handover', 'createGame']) assert.throws(() => A(g, 'c', k, {}), /nur der Admin/, k);
+});
+
+test('Google-Maps-Link: nur Google Maps, nur Admins, bleibt beim Buchen erhalten', () => {
+  for (const [v, want] of [['', ''], ['https://maps.app.goo.gl/AbC123?g_st=ic', 'https://maps.app.goo.gl/AbC123?g_st=ic'], ['maps.app.goo.gl/AbC123', 'https://maps.app.goo.gl/AbC123'],
+    ['Schau mal: SoccArena\nhttps://maps.app.goo.gl/AbC123', 'https://maps.app.goo.gl/AbC123'], ['http://goo.gl/maps/xyz', 'https://goo.gl/maps/xyz'],
+    ['https://www.google.de/maps/place/Olympiapark', 'https://www.google.de/maps/place/Olympiapark'], ['https://www.google.co.uk/maps?q=a', 'https://www.google.co.uk/maps?q=a'], ['https://maps.google.com/?q=1,2', 'https://maps.google.com/?q=1,2']]) assert.equal(mapsUrl(v), want, v);
+  for (const v of ['quatsch', 'javascript:alert(1)//google.com/maps', 'https://evil.de/google.com/maps', 'https://google.com.evil.de/maps', 'https://www.google.com/url?q=evil', 'https://www.google.com/mapsevil', 'https://google.com@evil.de/maps', 'https://x:y@google.com/maps', 'https://maps.app.goo.gl/', 'https://goo.gl/abc']) assert.throws(() => mapsUrl(v), /kein Google-Maps-Link/, v);
+  const map = 'https://maps.app.goo.gl/AbC123';
+  assert.throws(() => A(setup(), 'b', 'map', { map }), /nur der Admin/);
+  let g = A(setup(), 'a', 'map', { map });
+  assert.equal(view(g, 'b', {}).games[0].map, map);
+  g = A(g, 'a', 'book', BOOK);
+  assert.equal(view(g, 'b', {}).games[0].map, map);
+  assert.equal(A(g, 'a', 'map', { map: '' }).games[0].map, '');
+  assert.throws(() => A(A(g, 'a', 'callOff'), 'a', 'map', { map }), /vorbei/);
 });

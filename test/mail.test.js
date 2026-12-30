@@ -14,7 +14,7 @@ const res = () => { const r = { setHeader() {}, status: (c) => (r.code = c, r), 
 const users = { a: { name: 'Toni Huber', email: 'a@example.com' }, b: { name: 'Mia <i>Schuster', email: 'b@example.com' }, c: { name: 'Ben Adler', email: 'c@example.com' } };
 const booking = { day: '2027-01-26', start: '19:00', minutes: 60, place: 'SoccArena <Platz 2>', price: 860, payBy: '2027-01-25T18:00', cancelUntil: '2027-01-24T19:00' };
 const group = { name: 'Isar & Kicker', adminId: 'a', games: [
-  { id: 'g', sport: 'fussball', spots: 10, booking, players: [{ id: 'a', state: 'in' }, { id: 'b', state: 'in' }, { id: 'c', state: 'wait', refund: 'due' }] },
+  { id: 'g', sport: 'fussball', map: 'https://www.google.com/maps?q=a&b="x', spots: 10, booking, players: [{ id: 'a', state: 'in' }, { id: 'b', state: 'in' }, { id: 'c', state: 'wait', refund: 'due' }] },
   { id: 'o', sport: 'squash', spots: 2, booking: null, players: [] }] };
 
 const TYPES = ['booked', 'remind-pay', 'paid', 'new-price', 'moved-up', 'dropped-out', 'dropped', 'off'];
@@ -37,10 +37,13 @@ test('Mails: normaler Text, nur fett, kursiv und Links, Eingaben bleiben Text', 
     const tags = new Set([...m.html.matchAll(/<\/?([a-z]+)/g)].map((x) => x[1]));
     for (const t of tags) assert.ok(['html', 'meta', 'body', 'p', 'b', 'i', 'a', 'br'].includes(t), `${m.subject}: ${t}`);
     assert.equal((m.html.match(/<b>/g) || []).length, (m.html.match(/<\/b>/g) || []).length);
-    for (const v of [m.html, m.text, m.subject]) assert.doesNotMatch(v, /undefined|null|NaN|\\n|[\uE000-\uE003]|\[object/, m.subject);
+    for (const v of [m.html, m.text, m.subject]) assert.doesNotMatch(v, /undefined|null|NaN|\\n|[\uE000-\uE006]|\[object/, m.subject);
     assert.doesNotMatch(m.text, /<b>|&amp;/);
     assert.match(m.html, /Servus/);
   }
-  assert.match(sent.find((m) => m.subject.startsWith('Fußball steht')).html, /SoccArena &lt;Platz 2&gt;/);
+  const set = sent.find((m) => m.subject.startsWith('Fußball steht'));
+  assert.match(set.html, /SoccArena &lt;Platz 2&gt;/);
+  assert.match(set.html, /<a href="https:\/\/www\.google\.com\/maps\?q=a&amp;b=&quot;x">In Google Maps öffnen<\/a>/);
+  assert.match(set.text, /In Google Maps öffnen: https:/);
   if (process.env.MAIL_OUT) (await import('node:fs')).writeFileSync(process.env.MAIL_OUT, JSON.stringify(sent));
 });
