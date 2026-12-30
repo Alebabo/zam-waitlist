@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { b, i, letter } from './_lib/letter.js';
 
 const API = 'https://api.resend.com';
 const SITE = 'https://zamspielen.de';
@@ -19,21 +20,9 @@ function html(title, message, form = '') {
 }
 
 function welcomeEmail() {
-  const text = [
-    'Hey!',
-    '',
-    'deine E-Mail-Adresse ist bestätigt und dein Platz auf der Zam-Warteliste ist gesichert.',
-    '',
-    'Wir freuen uns, dich bald dabei zu haben!',
-    '',
-    'Dein Zam-Team',
-    'zamspielen.de',
-  ].join('\\n');
-
-  const body = '<p style="font-size:16px;line-height:1.65;color:#4b5565">Hey! Deine E-Mail-Adresse ist bestätigt und dein Platz auf der Zam-Warteliste ist gesichert.</p><p style="font-size:16px;line-height:1.65;color:#4b5565">Wir freuen uns, dich bald dabei zu haben!</p>';
-
-  const emailHtml = `<div style="margin:0;padding:40px 16px;background:#f5f7fa;font-family:Arial,Helvetica,sans-serif;color:#172033"><div style="max-width:520px;margin:0 auto;background:#fff;border-radius:18px;overflow:hidden"><div style="padding:28px 32px 22px;border-bottom:1px solid #edf0f4"><div style="font-size:28px;font-weight:800;letter-spacing:-1.2px;color:#172033">zam<span style="color:#3070B3">.</span></div></div><div style="padding:34px 32px 30px"><div style="display:inline-block;padding:7px 11px;border-radius:999px;background:#edf4fb;color:#3070B3;font-size:12px;font-weight:700;letter-spacing:.4px">DU BIST DABEI</div><h1 style="margin:20px 0 12px;font-size:27px;line-height:1.2;letter-spacing:-.7px;color:#172033">Willkommen bei zam!</h1>${body}</div><div style="padding:18px 32px;background:#fafbfc;border-top:1px solid #edf0f4"><a href="${SITE}" style="font-size:13px;color:#3070B3;text-decoration:none;font-weight:700">zamspielen.de</a><span style="float:right;font-size:12px;color:#9aa3b2">Zusammen spielen.</span><div style="clear:both;text-align:center;padding-top:22px"><img src="${SITE}/favicon.svg" width="76" height="76" alt="Zam" style="display:block;width:76px;height:76px;margin:0 auto;border:0"></div></div></div></div>`;
-  return { text, html: emailHtml };
+  return letter({
+    lines: [`${b('Du bist dabei!')} 🎉 Deine E-Mail ist bestätigt und dein Platz auf der Zam-Warteliste ist sicher.`, `Wir melden uns, sobald es losgeht. ${i('Halt schon mal die Sportschuhe bereit.')} 👟`],
+  });
 }
 
 export default async function handler(req, res) {
@@ -87,7 +76,7 @@ export default async function handler(req, res) {
       body: JSON.stringify({
         from: process.env.RESEND_FROM || 'Zam <noreply@zamspielen.de>',
         to: email,
-        subject: 'Du bist bei zam dabei! 🎉',
+        subject: 'Du bist bei Zam dabei 🎉',
         text: welcome.text,
         html: welcome.html,
       }),

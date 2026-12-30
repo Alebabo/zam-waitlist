@@ -13,7 +13,8 @@
 | `api/app.js` | Anmeldung per E-Mail-Code, Sitzungen, Speichern unter Row-Lock |
 | `api/share.js` | Einladungsseite `/g/<code>` mit Link-Vorschau und das öffentliche Gruppenbild |
 | `api/_lib/db.js` | Postgres. Legt das Schema `zam` beim ersten Aufruf selbst an. |
-| `api/_lib/mail.js` | Mails über Resend |
+| `api/_lib/letter.js` | Form aller Mails: normaler Text mit fett, kursiv, Emojis, ohne Layout |
+| `api/_lib/mail.js` | Mails der App über Resend |
 | `app/app.js`, `app/app.css`, `app/courts.js` | Oberfläche (Preact, ohne Build-Schritt) |
 
 ### Umgebungsvariablen
