@@ -433,12 +433,15 @@ function GroupPage({ g, me, act }) {
           <ul class="people">${people.map((p) => html`<li key=${p.id}><${Avatar} p=${p}/><span class="nm">${p.name}</span>
             ${rank(p.id) > 0 && html`<span class="tag">${p.id === g.adminId ? 'Kasse' : 'Admin'}</span>`}${g.isAdmin && p.id !== g.adminId && p.id !== me.id && html`<${Menu} label=${`Optionen für ${p.name}`} items=${[rank(p.id) ? ['Adminrechte entziehen', () => act('demote', { uid: p.id }).then(() => toast(`${first(p.name)} ist kein Admin mehr`), (e) => toast(e.message, true))] : ['Zum Admin ernennen', () => setDlg({ t: 'promote', p })], ...(holder ? [['Kasse übergeben', () => setDlg({ t: 'handover', p })]] : []), ['Rauswerfen', () => setDlg({ t: 'kick', p }), true]]}/>`}</li>`)}</ul>
           <button type="button" class="add" onClick=${() => setDlg({ t: 'invite' })}><${Icon} n="plus"/>Leute einladen</button></section>
-        ${g.isAdmin && html`<p class="paypal">${g.paypal ? html`Geld geht an <b translate="no">paypal.me/${g.paypal}</b>` : holder ? 'Es fehlt noch dein PayPal-Link. ' : `Es fehlt noch der PayPal-Link von ${first(g.people[g.adminId].name)}.`}${holder && html`<button type="button" class="text" onClick=${settings}>${g.paypal ? 'Ändern' : 'Eintragen'}</button>`}</p>`}
+        ${g.isAdmin && html`<p class="paypal">${g.paypal ? html`<button type="button" class="pp-info" aria-label="Wohin geht das Geld?" onClick=${() => setDlg({ t: 'money' })}><${PayPal}/><i aria-hidden="true">i</i></button>`
+          : html`${holder ? 'Es fehlt noch dein PayPal-Link. ' : `Es fehlt noch der PayPal-Link von ${first(g.people[g.adminId].name)}.`}${holder && html`<button type="button" class="text" onClick=${settings}>Eintragen</button>`}`}</p>`}
         ${g.isAdmin && !holder && me.team && html`<p class="paypal"><button type="button" class="text" onClick=${() => setDlg({ t: 'takeover' })}>Kasse übernehmen</button></p>`}
         ${!holder && html`<p class="paypal"><button type="button" class="text" onClick=${() => setDlg({ t: 'leave' })}>Gruppe verlassen</button></p>`}
       </aside>
     </div>
     ${dlg?.t === 'invite' && html`<${Dialog} title="Leute einladen" onClose=${close}><${Invite} g=${g} onImage=${settings}/><//>`}
+    ${dlg?.t === 'money' && html`<${Dialog} title="PayPal" onClose=${close}><p class="lead">Das Geld geht an ${holder ? 'dich' : first(g.people[g.adminId].name)}:<br/><b translate="no">paypal.me/${g.paypal}</b></p>
+      ${holder && html`<footer><${Button} kind="ghost" onClick=${settings}>Link ändern<//></footer>`}<//>`}
     ${dlg?.t === 'settings' && html`<${Dialog} title="Gruppe bearbeiten" onClose=${close}><${GroupForm} group=${g} holder=${holder} cta="Speichern" onSave=${save}/><//>`}
     ${dlg?.t === 'new' && html`<${Dialog} wide title="Spiel ansetzen" onClose=${close}><${NewGame} g=${g} onSave=${async (v) => { const r = await act('createGame', v); toast('Angesetzt. Alle bekommen eine Mail'); go(`/app/g/${g.code}/${r.id}`); }}/><//>`}
     ${dlg?.t === 'kick' && html`<${Confirm} title=${`${first(dlg.p.name)} rauswerfen?`} text=${`Die Person verliert den Zugang und wird aus kommenden Spielen ausgetragen. Über den Einladungslink kommt sie nicht mehr rein.${g.whatsapp ? ' Aus der WhatsApp-Gruppe musst du sie dort selbst entfernen.' : ''}`} yes="Rauswerfen" onYes=${() => act('kick', { uid: dlg.p.id })} onClose=${close}/>`}
