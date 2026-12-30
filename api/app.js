@@ -23,7 +23,7 @@ const setCookie = (req, res, value, days) => {
   res.setHeader('Set-Cookie', `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${days * 86400}${local ? '' : '; Secure'}`);
 };
 const avatarUrl = (u) => (u.has_avatar ? `/api/app?avatar=${u.id}&v=${u.avatar_v}` : null);
-const me = (u) => ({ id: u.id, email: u.email, name: u.name, avatar: avatarUrl(u), mayCreate: mayCreate(u) });
+const me = (u) => ({ id: u.id, email: u.email, name: u.name, avatar: avatarUrl(u), mayCreate: mayCreate(u), team: ADMINS.includes(u.email) });
 const show = async (code, data, uid) => ({ code, ...view(data, uid, await usersOf(data)), image: imageUrl(code, data) });
 const site = (req) => `${/^(localhost|127\.)/.test(req.headers.host) ? 'http' : 'https'}://${req.headers.host}`;
 
@@ -194,6 +194,7 @@ const named = {
     return { group: await show(code, group, user.id) };
   },
   async act({ user, body, req }) {
+    if (body.action === 'takeover' && !ADMINS.includes(user.email)) throw new Http(403, 'Das kann nur das Zam-Team.');
     const code = String(body.code);
     const args = { ...(body.args && typeof body.args === 'object' ? body.args : {}) };
     if (body.action === 'createGame') args.id = randomUUID().slice(0, 8);

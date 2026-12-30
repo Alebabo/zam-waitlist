@@ -86,6 +86,11 @@ export const whatsappUrl = (code) => `https://chat.whatsapp.com/${code}`;
 
 /** Preis pro Person in Cent: die Platzkosten geteilt durch alle, auf den Cent aufgerundet. */
 export const pricePerPerson = (cost, people) => Math.ceil(cost / people);
+/** Vorschlag obendrauf pro Person, in Cent. Kostet der Platz nichts, bleibt auch das Spiel kostenlos. */
+export const EXTRA = 50;
+export const suggestPrice = (cost, people) => (cost ? pricePerPerson(cost, people) + EXTRA : 0);
+/** Neuer Preis bei anderer Teilnehmerzahl. Was beim Buchen obendrauf kam, bleibt gleich. */
+export const repriced = ({ cost, price, spots }, people) => (price ? pricePerPerson(cost, people) + Math.max(0, price - pricePerPerson(cost, spots)) : 0);
 
 /** Welche Stundenfelder ein Termin berührt. */
 function cellsFor(day, startMin, minutes) {
@@ -257,15 +262,15 @@ const actions = {
     need(uid === group.adminId, 'Die Kasse kann nur übergeben, wer sie gerade hat.');
     need(args.uid !== group.adminId, 'Du hast die Kasse schon.');
     need(group.members.some((m) => m.id === args.uid), 'Diese Person ist nicht in der Gruppe.');
-    // Zahlungen gehen an das PayPal des bisherigen Admins. Erst abrechnen, dann übergeben.
-    const open = group.games.find((g) => g.booking?.price && (phase(g, now) === 'booked' || missing(group, g, now).length
-      || g.players.some((p) => p.refund === 'due' || (p.pay === 'claimed' && !p.refund))));
-    need(!open, open && `${SPORTS[open.sport].name} am ${open.booking.day.split('-').reverse().slice(0, 2).map(Number).join('.')}. ist noch nicht gespielt und abgerechnet. Das Geld dafür liegt bei dir, also erst danach übergeben.`);
-    for (const g of group.games) if (g.booking) g.booking.by ??= group.adminId;
-    group.admins = [...(group.admins ?? []).filter((id) => id !== args.uid), uid];
-    group.adminId = args.uid;
-    group.paypal = '';
+    moveTill(group, args.uid, now);
     return [{ type: 'cashier', to: [args.uid] }];
+  }),
+  // Holt die Kasse zu sich. Der Server lässt das nur für das Zam-Team zu.
+  takeover: admin(({ group, uid, now }) => {
+    const before = group.adminId;
+    need(uid !== before, 'Du hast die Kasse schon.');
+    moveTill(group, uid, now);
+    return [{ type: 'till-moved', to: [before] }];
   }),
   kick: admin(({ group, uid, now, args }) => {
     need(args.uid !== uid, 'Dich selbst kannst du nicht entfernen.');
@@ -394,6 +399,17 @@ const actions = {
   }),
 };
 
+/** Zahlungen gehen an das PayPal, das bisher eingetragen war. Darum erst abrechnen, dann wechseln. */
+function moveTill(group, uid, now) {
+  const open = group.games.find((g) => g.booking?.price && (phase(g, now) === 'booked' || missing(group, g, now).length
+    || g.players.some((p) => p.refund === 'due' || (p.pay === 'claimed' && !p.refund))));
+  need(!open, open && `${SPORTS[open.sport].name} am ${open.booking.day.split('-').reverse().slice(0, 2).map(Number).join('.')}. ist noch nicht gespielt und abgerechnet. Erst danach kann die Kasse wechseln.`);
+  for (const g of group.games) if (g.booking) g.booking.by ??= group.adminId;
+  group.admins = [...(group.admins ?? []).filter((id) => id !== uid), group.adminId];
+  group.adminId = uid;
+  group.paypal = '';
+}
+
 function readDays(input, now) {
   const today = now.slice(0, 10), days = [...new Set(Array.isArray(input) ? input : [])].sort();
   need(days.length >= 1, 'Wähle mindestens einen Tag.');
@@ -438,7 +454,7 @@ export function act(group, uid, action, args = {}, now = nowLocal()) {
   need(!fn.adminOnly || isAdmin(group, uid), 'Das kann nur der Admin.');
   const next = structuredClone(group);
   const game = next.games.find((g) => g.id === args.game);
-  need(game || ['leave', 'settings', 'kick', 'promote', 'demote', 'handover', 'createGame'].includes(action), 'Dieses Spiel gibt es nicht mehr.');
+  need(game || ['leave', 'settings', 'kick', 'promote', 'demote', 'handover', 'takeover', 'createGame'].includes(action), 'Dieses Spiel gibt es nicht mehr.');
   const mails = (fn({ group: next, game, uid, now, args }) ?? [])
     .map((m) => ({ gameId: args.game, by: uid, ...m }))
     .filter((m) => m.to.length);

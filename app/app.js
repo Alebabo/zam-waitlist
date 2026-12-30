@@ -1,6 +1,6 @@
 import { html, render, useEffect, useMemo, useRef, useState } from './vendor/preact-htm.js';
 import {
-  addDays, addMinutes, available, cell, DURATIONS, host, invitation, missing, paypalUrl, phase, pricePerPerson,
+  addDays, addMinutes, available, cell, DURATIONS, host, invitation, missing, paypalUrl, phase, repriced, suggestPrice, EXTRA,
   SPORTS, suggest, till, VENUES, deadlines, whatsappUrl,
 } from './domain.js';
 import { BALLS } from './balls.js';
@@ -428,6 +428,7 @@ function GroupPage({ g, me, act }) {
             ${rank(p.id) > 0 && html`<span class="tag">Admin</span>`}${g.isAdmin && p.id !== g.adminId && p.id !== me.id && html`<${Menu} label=${`Optionen für ${p.name}`} items=${[rank(p.id) ? ['Adminrechte entziehen', () => act('demote', { uid: p.id }).then(() => toast(`${first(p.name)} ist kein Admin mehr`), (e) => toast(e.message, true))] : ['Zum Admin ernennen', () => setDlg({ t: 'promote', p })], ...(holder ? [['Kasse übergeben', () => setDlg({ t: 'handover', p })]] : []), ['Rauswerfen', () => setDlg({ t: 'kick', p }), true]]}/>`}</li>`)}</ul>
           <button type="button" class="add" onClick=${() => setDlg({ t: 'invite' })}><${Icon} n="plus"/>Leute einladen</button></section>
         ${g.isAdmin && html`<p class="paypal">${g.paypal ? html`Geld geht an <b translate="no">paypal.me/${g.paypal}</b>` : holder ? 'Es fehlt noch dein PayPal-Link. ' : `Es fehlt noch der PayPal-Link von ${first(g.people[g.adminId].name)}.`}${holder && html`<button type="button" class="text" onClick=${settings}>${g.paypal ? 'Ändern' : 'Eintragen'}</button>`}</p>`}
+        ${g.isAdmin && !holder && me.team && html`<p class="paypal"><button type="button" class="text" onClick=${() => setDlg({ t: 'takeover' })}>Kasse übernehmen</button></p>`}
         ${!holder && html`<p class="paypal"><button type="button" class="text" onClick=${() => setDlg({ t: 'leave' })}>Gruppe verlassen</button></p>`}
       </aside>
     </div>
@@ -437,6 +438,7 @@ function GroupPage({ g, me, act }) {
     ${dlg?.t === 'kick' && html`<${Confirm} title=${`${first(dlg.p.name)} rauswerfen?`} text=${`Die Person verliert den Zugang und wird aus kommenden Spielen ausgetragen. Über den Einladungslink kommt sie nicht mehr rein.${g.whatsapp ? ' Aus der WhatsApp-Gruppe musst du sie dort selbst entfernen.' : ''}`} yes="Rauswerfen" onYes=${() => act('kick', { uid: dlg.p.id })} onClose=${close}/>`}
     ${dlg?.t === 'promote' && html`<${Confirm} kind="main" title=${`${first(dlg.p.name)} zum Admin ernennen?`} text=${`${first(dlg.p.name)} kann dann alles in der Gruppe: Spiele ansetzen, buchen und absagen, Zahlungen abhaken, Leute rauswerfen und weitere Admins ernennen. Du bleibst Admin. Das Geld läuft weiter über ${holder ? 'dich' : first(g.people[g.adminId].name)}.`} yes="Ernennen" onYes=${async () => { await act('promote', { uid: dlg.p.id }); toast(`${first(dlg.p.name)} ist jetzt Admin`); }} onClose=${close}/>`}
     ${dlg?.t === 'handover' && html`<${Confirm} kind="main" title=${`Kasse an ${first(dlg.p.name)} übergeben?`} text=${`Ab dann zahlen alle an ${first(dlg.p.name)}. Dein PayPal-Link wird entfernt, ${first(dlg.p.name)} trägt den eigenen ein. Du bleibst Admin, kannst dir die Kasse aber nicht selbst zurückholen.`} yes="Übergeben" onYes=${async () => { await act('handover', { uid: dlg.p.id }); toast(`${first(dlg.p.name)} hat jetzt die Kasse`); }} onClose=${close}/>`}
+    ${dlg?.t === 'takeover' && html`<${Confirm} kind="main" title="Kasse übernehmen?" text=${`Ab dann zahlen alle an dich. Der PayPal-Link von ${first(g.people[g.adminId].name)} wird entfernt, du trägst danach deinen ein. ${first(g.people[g.adminId].name)} bleibt Admin und bekommt eine Mail.`} yes="Übernehmen" onYes=${async () => { await act('takeover'); toast('Du hast jetzt die Kasse. Trag deinen PayPal-Link ein'); }} onClose=${close}/>`}
     ${dlg?.t === 'leave' && html`<${Confirm} title="Gruppe verlassen?" text="Du wirst aus allen kommenden Spielen ausgetragen. Mit dem Einladungslink kannst du später wiederkommen." yes="Verlassen" onYes=${async () => { await act('leave'); go('/app'); }} onClose=${close}/>`}
   <//>`;
 }
@@ -649,7 +651,7 @@ function Resize({ g, game, onSave }) {
   const [spots, setSpots] = useState(b?.spots ?? game.spots), [own, setOwn] = useState(null);
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const locked = b && game.players.some((p) => p.id !== host(g, game) && p.pay !== 'open');
-  const auto = !b ? 0 : spots === b.spots ? b.price : pricePerPerson(b.cost, spots);
+  const auto = !b ? 0 : spots === b.spots ? b.price : repriced(b, spots);
   const price = !b || locked ? b?.price : own === null ? auto : parseEuro(own) || 0, rest = b && price * spots - b.cost;
   return html`<form novalidate onSubmit=${async (e) => { e.preventDefault(); setBusy(true); setError(''); try { await onSave({ spots, price }); } catch (x) { setError(x.message); setBusy(false); } }}>
     <div class="field"><span class="lb">Leute auf dem Platz</span><${Stepper} label="Leute" value=${spots} min=${b ? Math.max(2, inn) : 2} max=${30} onChange=${(v) => { setSpots(v); setOwn(null); }}/>
@@ -669,7 +671,7 @@ function BookForm({ g, game, pick, onSave }) {
   // Die Fristen wandern mit dem Termin mit, bis der Admin sie selbst setzt.
   const due = f.day && TIME_OK.test(f.start) ? deadlines(f.day, f.start, g.now) : { payBy: '', cancelUntil: '' };
   const payBy = f.payBy ?? due.payBy, cancelUntil = f.cancelUntil ?? due.cancelUntil;
-  const cost = parseEuro(f.cost) || 0, auto = pricePerPerson(cost, f.spots), price = f.price === null ? auto : parseEuro(f.price) || 0;
+  const cost = parseEuro(f.cost) || 0, auto = suggestPrice(cost, f.spots), price = f.price === null ? auto : parseEuro(f.price) || 0;
   const rest = price * f.spots - cost, can = TIME_OK.test(f.start) && f.day ? available(game, f.day, f.start, f.minutes).length : 0;
   const submit = async (e) => {
     e.preventDefault(); setError('');
@@ -690,7 +692,7 @@ function BookForm({ g, game, pick, onSave }) {
       <div class="field"><span class="lb">Leute</span><${Stepper} label="Leute" value=${f.spots} min=${2} max=${30} onChange=${(spots) => set({ spots, price: null })}/></div></div>
       <div class="sum"><label><span>Pro Person</span><span class="unit big"><input aria-label="Preis pro Person" inputmode="decimal" autocomplete="off" value=${f.price === null ? centsInput(auto) : f.price} onInput=${(e) => set({ price: e.target.value })} onBlur=${() => f.price !== null && set({ price: centsInput(price) })}/><i>€</i></span></label>
         <p>${cost || price ? html`${f.spots} mal ${euro(price)} sind ${euro(price * f.spots)}.<br/><b class=${rest < 0 ? 'neg' : ''}>${covers(rest, f.spots)}</b>` : 'Trag ein, was der Platz kostet.'}</p></div>
-      <p class="hint">Der Platz wird durch alle geteilt. Was er insgesamt kostet, siehst nur du.</p></div>
+      <p class="hint">Vorschlag: Platz geteilt durch alle, plus ${euro(EXTRA)} pro Person für euch. Du kannst den Preis ändern. Die Aufteilung sehen nur Admins.</p></div>
     <div class="row2"><${Field} label="Zahlen bis"><input type="datetime-local" value=${payBy} onInput=${(e) => set({ payBy: e.target.value })}/><//>
       <${Field} label="Kostenlos absagen bis"><input type="datetime-local" value=${cancelUntil} onInput=${(e) => set({ cancelUntil: e.target.value })}/><//></div>
     <p class="hint">${due.short ? 'Bis zum Spiel sind es weniger als 48 Stunden. Prüf, ob du bei der Halle noch kostenlos stornieren kannst.' : 'Vorschlag für die Absage: 48 Stunden vorher. Prüf, bis wann du bei der Halle selbst stornieren kannst.'}</p>

@@ -9,7 +9,7 @@ let base, server, sql, log;
 
 before(async () => {
   if (!url) return;
-  Object.assign(process.env, { DATABASE_URL: url, PORT: '0' });
+  Object.assign(process.env, { DATABASE_URL: url, PORT: '0', ZAM_ADMIN_EMAILS: 'admin@example.com, bild@example.com' });
   delete process.env.RESEND_API_KEY;
   ({ sql } = await import('../api/_lib/db.js'));
   await sql`drop schema if exists zam cascade`;
@@ -138,6 +138,11 @@ test('Gruppenbild und Link-Vorschau: nur Admin ändert, Crawler sehen es ohne An
   assert.equal((await admin('act', { code, action: 'promote', args: { uid } })).group.isAdmin, true);
   assert.equal((await other('group', { code })).group.isAdmin, true);
   assert.ok(log.some((l) => l.startsWith('[mail] gast@example.com: Du bist jetzt Admin')));
+  assert.equal((await other('act', { code, action: 'takeover' })).status, 403);
+  await admin('act', { code, action: 'handover', args: { uid } });
+  assert.equal((await other('group', { code })).group.adminId, uid);
+  assert.notEqual((await admin('act', { code, action: 'takeover' })).group.adminId, uid);
+  assert.ok(log.some((l) => l.startsWith('[mail] gast@example.com: Resi "R" Bild hat jetzt die Kasse')));
 });
 
 test('Fremde Formulare und Methoden werden abgelehnt', opt, async () => {

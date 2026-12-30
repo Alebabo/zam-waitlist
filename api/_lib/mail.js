@@ -61,6 +61,11 @@ const templates = {
     lines: [`Ab jetzt läuft das Geld von ${i(group.name)} über ${b('dich')}.`, `Trag am besten gleich deinen ${b('PayPal-Link')} ein, damit die anderen an dich zahlen können.`],
     link: 'Zur Gruppe',
   }),
+  'till-moved': ({ group, by }) => ({
+    subject: `${by} hat jetzt die Kasse von ${group.name} 💶`,
+    lines: [`${b(by)} hat die Kasse von ${i(group.name)} übernommen. Das Geld läuft ab jetzt nicht mehr über dich, dein PayPal-Link ist aus der Gruppe entfernt.`, `Du bleibst ${b('Admin')} und kannst weiter Spiele ansetzen, buchen und absagen.`],
+    link: 'Zur Gruppe',
+  }),
   booked: ({ game, sport, admin, player, ball }) => {
     const k = game.booking, inside = player?.state === 'in';
     return {

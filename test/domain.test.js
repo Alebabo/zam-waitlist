@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { act, deadlines, available, joinGroup, newGroup, nowLocal, paypalHandle, paypalUrl, phase, pricePerPerson, suggest, till, view, whatsappCode, mapsUrl } from '../app/domain.js';
+import { act, deadlines, available, joinGroup, newGroup, nowLocal, paypalHandle, paypalUrl, phase, pricePerPerson, repriced, suggest, suggestPrice, till, view, whatsappCode, mapsUrl } from '../app/domain.js';
 
 const NOW = '2027-01-04T10:00';
 const DAY = '2027-01-07';
@@ -258,4 +258,25 @@ test('Google-Maps-Link: nur Google Maps, nur Admins, bleibt beim Buchen erhalten
   assert.equal(view(g, 'b', {}).games[0].map, map);
   assert.equal(A(g, 'a', 'map', { map: '' }).games[0].map, '');
   assert.throws(() => A(A(g, 'a', 'callOff'), 'a', 'map', { map }), /vorbei/);
+});
+
+test('Aufschlag: 50 Cent pro Person als Vorschlag, gleich bei anderer Teilnehmerzahl', () => {
+  assert.equal(suggestPrice(8000, 10), 850);
+  assert.equal(suggestPrice(0, 10), 0);
+  assert.equal(repriced({ cost: 8000, price: 850, spots: 10 }, 8), 1050);
+  assert.equal(repriced({ cost: 8000, price: 800, spots: 10 }, 8), 1000);
+  assert.equal(repriced({ cost: 8000, price: 700, spots: 10 }, 8), 1000);
+  assert.equal(repriced({ cost: 8000, price: 0, spots: 10 }, 8), 0);
+});
+
+test('Kasse übernehmen: erst nach der Abrechnung, vorheriger Kassenwart bleibt Admin', async () => {
+  let g = A(await booked(3), 'a', 'promote', { uid: 'b' });
+  const later = '2027-01-08T10:00';
+  assert.throws(() => A(g, 'c', 'takeover', {}, later), /nur der Admin/);
+  assert.throws(() => A(g, 'b', 'takeover', {}, later), /abgerechnet/);
+  g = A(A(g, 'a', 'paid', { uid: 'b' }), 'a', 'paid', { uid: 'c' });
+  const before = till(g, g.games[0]), r = act(g, 'b', 'takeover', {}, later);
+  assert.deepEqual([r.group.adminId, r.group.admins, r.group.paypal], ['b', ['a'], '']);
+  assert.deepEqual(r.mails.map((m) => [m.type, m.to, m.by]), [['till-moved', ['a'], 'b']]);
+  assert.deepEqual(till(r.group, r.group.games[0]), before);
 });
