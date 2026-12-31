@@ -56,13 +56,13 @@ test('Mails zum Bezahlen führen direkt zu PayPal, mit Betrag', async () => {
     await sendMails([{ type, to, gameId: 'g' }], { group: { ...group, paypal: 'toni', ...g, games: [{ ...group.games[0], players: [player('a'), player('b'), player('c', { pay: 'paid' })] }] }, code: 'abc', users, site: 'https://zamspielen.de' });
     return sent.map((m) => m.html);
   };
-  const link = '<a href="https://www.paypal.com/paypalme/toni/8.60EUR">8,60\u00a0€ mit PayPal zahlen</a>';
+  const link = '<a href="https://paypal.me/toni/8.60">8,60\u00a0€ mit PayPal zahlen</a>';
   for (const type of ['booked', 'remind-pay', 'new-price', 'moved-up']) {
     const [mia] = await mails({}, ['b'], type);
     assert.ok(mia.includes(link), type);
     assert.ok(mia.includes('<a href="https://zamspielen.de/app/g/abc/g">Zum Spiel</a>'), type);
   }
-  for (const html of await mails({}, ['a', 'c'], 'booked')) assert.doesNotMatch(html, /paypalme/); // Kasse und wer schon gezahlt hat
-  assert.doesNotMatch((await mails({ paypal: '' }, ['b'], 'booked'))[0], /paypalme/);
-  assert.doesNotMatch((await mails({}, ['b'], 'paid'))[0], /paypalme/);
+  for (const html of await mails({}, ['a', 'c'], 'booked')) assert.doesNotMatch(html, /paypal\.me/); // Kasse und wer schon gezahlt hat
+  assert.doesNotMatch((await mails({ paypal: '' }, ['b'], 'booked'))[0], /paypal\.me/);
+  assert.doesNotMatch((await mails({}, ['b'], 'paid'))[0], /paypal\.me/);
 });

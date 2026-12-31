@@ -56,8 +56,8 @@ export function paypalHandle(input) {
   need(m[1].toLowerCase() !== 'my', 'Das ist nur deine eigene PayPal-Seite. Nimm den Link zum Teilen, er sieht so aus: paypal.me/deinname');
   return m[1];
 }
-export const paypalUrl = (handle, cents) =>
-  `https://www.paypal.com/paypalme/${handle}/${(cents / 100).toFixed(2)}EUR`;
+/** Ohne „EUR“: Mit Währung öffnet die PayPal-App nur das Profil, ohne Betrag. Es gilt dann die Hauptwährung des Kontos. */
+export const paypalUrl = (handle, cents) => `https://paypal.me/${handle}/${(cents / 100).toFixed(2)}`;
 
 /** Nimmt den Einladungslink einer WhatsApp-Gruppe, auch mitten im Text, den WhatsApp dazu kopiert. */
 export function whatsappCode(input) {
