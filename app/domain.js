@@ -50,8 +50,10 @@ const int = (v, lo, hi, msg) => { need(Number.isInteger(v) && v >= lo && v <= hi
 export function paypalHandle(input) {
   const raw = String(input ?? '').trim();
   if (!raw) return '';
-  const m = raw.match(/^(?:https?:\/\/)?(?:www\.)?(?:paypal\.me\/|paypal\.com\/(?:[a-z]{2}\/)?paypalme\/|@)?([A-Za-z0-9]{1,20})(?:[/?].*)?$/i);
+  const m = raw.match(/^(?:https?:\/\/)?(?:www\.)?(?:paypal\.me\/|paypal\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?paypalme\/|@)?([A-Za-z0-9]{1,20})(?:[/?].*)?$/i);
   need(m, 'Das ist kein PayPal.me-Link. Er sieht so aus: paypal.me/deinname');
+  // paypal.com/paypalme/my/… ist die eigene Verwaltungsseite, kein Name.
+  need(m[1].toLowerCase() !== 'my', 'Das ist nur deine eigene PayPal-Seite. Nimm den Link zum Teilen, er sieht so aus: paypal.me/deinname');
   return m[1];
 }
 export const paypalUrl = (handle, cents) =>
