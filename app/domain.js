@@ -50,12 +50,14 @@ const int = (v, lo, hi, msg) => { need(Number.isInteger(v) && v >= lo && v <= hi
 export function paypalHandle(input) {
   const raw = String(input ?? '').trim();
   if (!raw) return '';
-  const m = raw.match(/^(?:https?:\/\/)?(?:www\.)?(?:paypal\.me\/|paypal\.com\/(?:[a-z]{2}\/)?paypalme\/|@)?([A-Za-z0-9]{1,20})(?:[/?].*)?$/i);
+  const m = raw.match(/^(?:https?:\/\/)?(?:www\.)?(?:paypal\.me\/|paypal\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?paypalme\/|@)?([A-Za-z0-9]{1,20})(?:[/?].*)?$/i);
   need(m, 'Das ist kein PayPal.me-Link. Er sieht so aus: paypal.me/deinname');
+  // paypal.com/paypalme/my/… ist die eigene Verwaltungsseite, kein Name.
+  need(m[1].toLowerCase() !== 'my', 'Das ist nur deine eigene PayPal-Seite. Nimm den Link zum Teilen, er sieht so aus: paypal.me/deinname');
   return m[1];
 }
-export const paypalUrl = (handle, cents) =>
-  `https://www.paypal.com/paypalme/${handle}/${(cents / 100).toFixed(2)}EUR`;
+/** Ohne „EUR“: Mit Währung öffnet die PayPal-App nur das Profil, ohne Betrag. Es gilt dann die Hauptwährung des Kontos. */
+export const paypalUrl = (handle, cents) => `https://paypal.me/${handle}/${(cents / 100).toFixed(2)}`;
 
 /** Nimmt den Einladungslink einer WhatsApp-Gruppe, auch mitten im Text, den WhatsApp dazu kopiert. */
 export function whatsappCode(input) {

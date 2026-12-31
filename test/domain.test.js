@@ -28,9 +28,9 @@ test('Preis: Platz durch alle geteilt, auf den Cent aufgerundet, ohne Aufschlag'
 });
 
 test('PayPal-Links in allen üblichen Formen', () => {
-  for (const v of ['toni', '@toni', 'paypal.me/toni', 'https://www.paypal.me/toni/5', 'https://www.paypal.com/paypalme/toni', 'https://paypal.com/de/paypalme/toni?x=1']) assert.equal(paypalHandle(v), 'toni', v);
-  for (const v of ['javascript:alert(1)', 'https://evil.de/toni', 'to ni']) assert.throws(() => paypalHandle(v), v);
-  assert.equal(paypalUrl('toni', 880), 'https://www.paypal.com/paypalme/toni/8.80EUR');
+  for (const v of ['toni', '@toni', 'paypal.me/toni', 'https://www.paypal.me/toni/5', 'https://www.paypal.com/paypalme/toni', 'https://paypal.com/de/paypalme/toni?x=1', 'https://www.paypal.com/de-DE/paypalme/toni']) assert.equal(paypalHandle(v), 'toni', v);
+  for (const v of ['javascript:alert(1)', 'https://evil.de/toni', 'to ni', 'https://www.paypal.com/paypalme/my/profile', 'paypal.me/my']) assert.throws(() => paypalHandle(v), v);
+  assert.equal(paypalUrl('toni', 880), 'https://paypal.me/toni/8.80');
 });
 
 test('Bester Termin: meiste Leute, bei Gleichstand der frühere; Dauer zählt', () => {
