@@ -40,6 +40,7 @@ test('Mails: normaler Text, nur fett, kursiv und Links, Eingaben bleiben Text', 
     for (const v of [m.html, m.text, m.subject]) assert.doesNotMatch(v, /undefined|null|NaN|\\n|[\uE000-\uE006]|\[object/, m.subject);
     assert.doesNotMatch(m.text, /<b>|&amp;/);
     assert.match(m.html, /Servus/);
+    assert.equal(m.reply_to, 'alessandro@zamspielen.de', m.subject);
   }
   const set = sent.find((m) => m.subject.startsWith('Fußball steht'));
   assert.match(set.html, /SoccArena &lt;Platz 2&gt;/);

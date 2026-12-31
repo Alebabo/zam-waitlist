@@ -24,6 +24,7 @@
 | `DATABASE_URL` oder `POSTGRES_URL` | ja | Postgres, z. B. Neon über Vercel Storage |
 | `RESEND_API_KEY` | ja | Versand der Codes und Benachrichtigungen |
 | `RESEND_FROM` | nein | Absender, Standard `Zam <noreply@zamspielen.de>` |
+| `RESEND_REPLY_TO` | nein | Adresse für Antworten, Standard `alessandro@zamspielen.de` |
 | `ZAM_ADMIN_EMAILS` | nein | Komma-Liste. Wenn gesetzt, dürfen nur diese Adressen Gruppen anlegen. |
 
 Hallen zum Buchen stehen in `VENUES` in `app/domain.js`. Ein Foto kommt als `image: '/app/…jpg'` dazu, sobald die Nutzungsrechte geklärt sind.

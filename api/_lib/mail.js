@@ -3,6 +3,7 @@ import { a, b, i, letter } from './letter.js';
 
 const API = 'https://api.resend.com';
 const FROM = process.env.RESEND_FROM || 'Zam <noreply@zamspielen.de>';
+const REPLY_TO = process.env.RESEND_REPLY_TO || 'alessandro@zamspielen.de';
 
 const euro = (cents) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(cents / 100);
 const day = (d) => new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(d));
@@ -27,7 +28,7 @@ async function send(messages) {
 }
 
 export const sendCode = (email, code) => send([{
-  from: FROM, to: email, subject: `${code} ist dein Zam-Code 🔑`,
+  from: FROM, reply_to: REPLY_TO, to: email, subject: `${code} ist dein Zam-Code 🔑`,
   ...letter({
     lines: ['Hier ist dein Code für Zam:', b(code), `Er gilt ${b('10 Minuten')}. ${i('Du wolltest dich gar nicht anmelden? Dann ignorier diese Mail einfach.')}`],
   }),
@@ -138,7 +139,7 @@ export async function sendMails(mails, { group, code, users, site }) {
         group, game, sport: game && SPORTS[game.sport].name, ball: BALL[game?.sport] ?? '🙌', admin: users[group.adminId].name, by: (users[mail.by] ?? users[group.adminId]).name,
         who: users[mail.who], player: game?.players.find((p) => p.id === id),
       });
-      out.push({ from: FROM, to: users[id].email, subject, ...letter({ ...body, name: users[id].name.split(' ')[0], link: { text: link, url: `${site}/app/g/${code}${game ? `/${game.id}` : ''}` } }) });
+      out.push({ from: FROM, reply_to: REPLY_TO, to: users[id].email, subject, ...letter({ ...body, name: users[id].name.split(' ')[0], link: { text: link, url: `${site}/app/g/${code}${game ? `/${game.id}` : ''}` } }) });
     }
   }
   if (out.length) await send(out);

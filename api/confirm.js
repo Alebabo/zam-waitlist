@@ -75,6 +75,7 @@ export default async function handler(req, res) {
       },
       body: JSON.stringify({
         from: process.env.RESEND_FROM || 'Zam <noreply@zamspielen.de>',
+        reply_to: process.env.RESEND_REPLY_TO || 'alessandro@zamspielen.de',
         to: email,
         subject: 'Du bist bei Zam dabei 🎉',
         text: welcome.text,
