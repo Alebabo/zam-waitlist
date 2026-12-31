@@ -1,4 +1,4 @@
-import { SPORTS } from '../../app/domain.js';
+import { SPORTS, host, paypalUrl } from '../../app/domain.js';
 import { a, b, i, letter } from './letter.js';
 
 const API = 'https://api.resend.com';
@@ -128,6 +128,10 @@ const templates = {
   }),
 };
 
+// Mails, in denen jemand etwas zahlen soll. Sie führen direkt zu PayPal, der Betrag ist schon eingetragen.
+const TO_PAY = ['booked', 'remind-pay', 'new-price', 'moved-up'];
+const owes = (group, game, p) => group.paypal && game?.booking?.price > 0 && p && p.id !== host(group, game) && p.pay === 'open' && (p.state === 'in' || p.late);
+
 /** Verschickt die Mails einer Aktion. users: { id: { name, email } } */
 export async function sendMails(mails, { group, code, users, site }) {
   const out = [];
@@ -135,11 +139,18 @@ export async function sendMails(mails, { group, code, users, site }) {
     const game = group.games.find((g) => g.id === mail.gameId);
     for (const id of mail.to) {
       if (!users[id]) continue;
+      const player = game?.players.find((p) => p.id === id);
       const { subject, link, ...body } = templates[mail.type]({
         group, game, sport: game && SPORTS[game.sport].name, ball: BALL[game?.sport] ?? '🙌', admin: users[group.adminId].name, by: (users[mail.by] ?? users[group.adminId]).name,
-        who: users[mail.who], player: game?.players.find((p) => p.id === id),
+        who: users[mail.who], player,
       });
-      out.push({ from: FROM, reply_to: REPLY_TO, to: users[id].email, subject, ...letter({ ...body, name: users[id].name.split(' ')[0], link: { text: link, url: `${site}/app/g/${code}${game ? `/${game.id}` : ''}` } }) });
+      const url = `${site}/app/g/${code}${game ? `/${game.id}` : ''}`;
+      const pay = TO_PAY.includes(mail.type) && owes(group, game, player);
+      out.push({ from: FROM, reply_to: REPLY_TO, to: users[id].email, subject, ...letter({
+        ...body, name: users[id].name.split(' ')[0],
+        link: pay ? { text: `${euro(game.booking.price)} mit PayPal zahlen`, url: paypalUrl(group.paypal, game.booking.price) } : { text: link, url },
+        after: pay ? [`Danach bitte im Spiel auf „Ich hab gezahlt“ tippen.\n${a('Zum Spiel', url)}`] : [],
+      }) });
     }
   }
   if (out.length) await send(out);

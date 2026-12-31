@@ -48,3 +48,21 @@ test('Mails: normaler Text, nur fett, kursiv und Links, Eingaben bleiben Text', 
   assert.match(set.text, /In Google Maps öffnen: https:/);
   if (process.env.MAIL_OUT) (await import('node:fs')).writeFileSync(process.env.MAIL_OUT, JSON.stringify(sent));
 });
+
+test('Mails zum Bezahlen führen direkt zu PayPal, mit Betrag', async () => {
+  const player = (id, x) => ({ id, state: 'in', pay: 'open', ...x });
+  const mails = async (g, to, type) => {
+    sent.length = 0;
+    await sendMails([{ type, to, gameId: 'g' }], { group: { ...group, paypal: 'toni', ...g, games: [{ ...group.games[0], players: [player('a'), player('b'), player('c', { pay: 'paid' })] }] }, code: 'abc', users, site: 'https://zamspielen.de' });
+    return sent.map((m) => m.html);
+  };
+  const link = '<a href="https://www.paypal.com/paypalme/toni/8.60EUR">8,60\u00a0€ mit PayPal zahlen</a>';
+  for (const type of ['booked', 'remind-pay', 'new-price', 'moved-up']) {
+    const [mia] = await mails({}, ['b'], type);
+    assert.ok(mia.includes(link), type);
+    assert.ok(mia.includes('<a href="https://zamspielen.de/app/g/abc/g">Zum Spiel</a>'), type);
+  }
+  for (const html of await mails({}, ['a', 'c'], 'booked')) assert.doesNotMatch(html, /paypalme/); // Kasse und wer schon gezahlt hat
+  assert.doesNotMatch((await mails({ paypal: '' }, ['b'], 'booked'))[0], /paypalme/);
+  assert.doesNotMatch((await mails({}, ['b'], 'paid'))[0], /paypalme/);
+});
