@@ -58,6 +58,7 @@ export async function api(op, b) {
     case 'groupImage': groups[b.code] = { ...groups[b.code], image: b.args.image }; return { group: show(b.code) };
     case 'act': {
       const args = { ...b.args };
+      if (b.action === 'receipt') args.v = args.file && URL.createObjectURL(new Blob([Uint8Array.from(atob(args.file.split(',')[1]), (c) => c.charCodeAt(0))], { type: args.file.match(/^data:([^;]+)/)[1] }));
       if (b.action === 'createGame') args.id = Math.random().toString(36).slice(2, 10);
       groups[b.code] = act(groups[b.code], uid, b.action, args).group;
       return { group: groups[b.code].members.some((m) => m.id === uid) ? show(b.code) : null, id: args.id };

@@ -45,6 +45,14 @@ const SCHEMA = `
     bytes bytea not null,
     type text not null
   );
+  create table if not exists zam.receipts (
+    group_id uuid not null references zam.groups on delete cascade,
+    game_id text not null,
+    v text not null,
+    bytes bytea not null,
+    type text not null,
+    primary key (group_id, game_id)
+  );
   create table if not exists zam.members (
     group_id uuid not null references zam.groups on delete cascade,
     user_id uuid not null references zam.users on delete cascade,

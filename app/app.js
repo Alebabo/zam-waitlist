@@ -66,6 +66,7 @@ const ICONS = {
   camera: 'M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z',
   people: 'M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 19.5c.4-3.6 3-5.5 6.5-5.5s6.1 1.9 6.5 5.5M16 5a3.3 3.3 0 0 1 0 6.2M18 14.5c2 .7 3.2 2.4 3.5 5',
   dots: 'M12 5.5v.01M12 12v.01M12 18.5v.01', next: 'M9.5 5l7 7-7 7', cal: 'M4.5 6.5h15v13h-15zM4.5 10.5h15M8.5 4v4M15.5 4v4',
+  file: 'M6.5 3.5h7l4 4v13h-11zM13.5 3.5v4h4M9.5 12.5h5M9.5 16h5',
   gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.8v4.4M9 14.8v4.4',
 };
 const Icon = ({ n }) => html`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d=${ICONS[n]}/></svg>`;
@@ -249,6 +250,18 @@ async function shrink(file, w = 320, h = 320, maxLength = 200_000) {
   let q = 0.85, url;
   do { url = c.toDataURL('image/jpeg', q); q -= 0.1; } while (url.length > maxLength && q > 0.3);
   return url;
+}
+/** Bestätigung zum Hochladen: PDF bleibt, wie es ist. Fotos werden ganz gezeigt, nur kleiner. */
+async function readDoc(file) {
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+    if (file.size > 3_000_000) throw new Error('Das PDF ist zu groß. Höchstens 3 MB.');
+    const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('Diese Datei lässt sich nicht lesen.')); r.readAsDataURL(file); });
+    return `data:application/pdf;base64,${url.split(',')[1] ?? ''}`;
+  }
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
+  if (!bmp) throw new Error('Diese Datei geht nicht. Nimm ein PDF oder ein Foto.');
+  const s = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+  return shrink(file, Math.round(bmp.width * s), Math.round(bmp.height * s), 2_000_000);
 }
 function ProfileForm({ me, onDone, cta }) {
   const [name, setName] = useState(me.name ?? '');
@@ -498,6 +511,16 @@ function EditMap({ game, onSave }) {
     <${MapField} value=${map} onInput=${setMap}/>
     ${error && html`<p class="err" role="alert">${error}</p>`}
     <footer><${Button} type="submit" busy=${busy}>Speichern<//></footer></form>`;
+}
+
+function EditReceipt({ game, onSave }) {
+  const [error, setError] = useState(''), [busy, setBusy] = useState(''), input = useRef();
+  const save = async (kind, get) => { setBusy(kind); setError(''); try { await onSave(await get()); } catch (x) { setError(x.message); setBusy(''); } };
+  return html`<p class="lead">PDF oder Foto. Alle in der Gruppe können die Bestätigung öffnen und sehen damit auch, was darauf steht, zum Beispiel den Platzpreis.</p>
+    <input ref=${input} type="file" name="receipt" accept="application/pdf,image/*" hidden onChange=${(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) save('up', () => readDoc(f)); }}/>
+    ${error && html`<p class="err" role="alert">${error}</p>`}
+    <footer><${Button} busy=${busy === 'up'} disabled=${!!busy} onClick=${() => input.current.click()}>${game.receipt ? 'Andere Datei wählen' : 'Datei wählen'}<//>
+      ${game.receipt && html`<${Button} kind="ghost" busy=${busy === 'del'} disabled=${!!busy} onClick=${() => save('del', () => null)}>Entfernen<//>`}</footer>`;
 }
 
 function EditDays({ g, game, onSave }) {
@@ -800,7 +823,8 @@ function GamePage({ g, game, me, act }) {
   return html`<${Shell} me=${me} back=${{ to: `/app/g/${g.code}`, label: g.name }}>
     <div class="head game-head"><div><h1 class="page big">${b ? html`${dMid(b.day)}, ${time(b.start)} Uhr` : s}</h1>
       <p class="sub">${b ? `${s}, ${hours(b.minutes)}. ${b.place}` : `${hours(game.minutes)} mit ${game.spots} Leuten${game.place ? `. ${game.place}` : ''}`}</p>
-      ${(game.map || (g.isAdmin && live)) && html`<p class="where">${game.map && html`<a class="text" target="_blank" rel="noopener noreferrer" href=${game.map}><${Icon} n="pin"/>In Google Maps öffnen</a>`}${g.isAdmin && live && html`<button type="button" class=${`text${game.map ? ' quiet' : ''}`} onClick=${() => setDlg({ t: 'map' })}>${game.map ? 'Ändern' : html`<${Icon} n="pin"/>Google-Maps-Link hinzufügen`}</button>`}</p>`}</div>
+      ${(game.map || (g.isAdmin && live)) && html`<p class="where">${game.map && html`<a class="text" target="_blank" rel="noopener noreferrer" href=${game.map}><${Icon} n="pin"/>In Google Maps öffnen</a>`}${g.isAdmin && live && html`<button type="button" class=${`text${game.map ? ' quiet' : ''}`} onClick=${() => setDlg({ t: 'map' })}>${game.map ? 'Ändern' : html`<${Icon} n="pin"/>Google-Maps-Link hinzufügen`}</button>`}</p>`}
+      ${b && (game.receipt || (g.isAdmin && game.status === 'booked')) && html`<p class="where">${game.receipt && html`<a class="text" target="_blank" rel="noopener" href=${game.receipt}><${Icon} n="file"/>Auftragsbestätigung ansehen</a>`}${g.isAdmin && game.status === 'booked' && html`<button type="button" class=${`text${game.receipt ? ' quiet' : ''}`} onClick=${() => setDlg({ t: 'receipt' })}>${game.receipt ? 'Ändern' : html`<${Icon} n="file"/>Auftragsbestätigung hochladen`}</button>`}</p>`}</div>
       ${g.isAdmin && ['open', 'booked'].includes(ph) && html`<div class="g-acts">${ph === 'open' && html`<${Button} kind="ghost sm" onClick=${() => setDlg({ t: 'days' })}><${Icon} n="cal"/>Tage ändern<//>`}<${Button} kind="ghost sm" onClick=${() => setDlg({ t: 'resize' })}><${Icon} n="people"/>Teilnehmer: ${b?.spots ?? game.spots}<//></div>`}
       ${ph === 'off' && html`<span class="stamp">Abgesagt</span>`}${ph === 'played' && html`<span class="stamp done">Gespielt</span>`}</div>
     ${b ? html`<${BookedGame} ...${{ g, game, me, act, setDlg }}/>` : ph === 'open' ? html`<${OpenGame} ...${{ g, game, me, act, setDlg }}/>`
@@ -811,6 +835,7 @@ function GamePage({ g, game, me, act }) {
     ${dlg?.t === 'resize' && html`<${Dialog} title="Teilnehmerzahl" onClose=${close}><${Resize} g=${g} game=${game} onSave=${async (v) => { await act('resize', { ...id, ...v }); close(); toast('Teilnehmerzahl geändert'); }}/><//>`}
     ${dlg?.t === 'paid' && mine?.pay === 'open' && html`<${Confirm} kind="main" title="Hat es geklappt?" no="Noch nicht" yes="Ja, gezahlt" text=${`Hast du ${euro(b.price)} an ${first(g.people[g.adminId].name)} geschickt? Dann geben wir Bescheid. Sobald das Geld bestätigt ist, bekommst du eine Mail.`} onYes=${async () => { await act('claim', id); toast('Zahlung gemeldet'); }} onClose=${close}/>`}
     ${dlg?.t === 'map' && html`<${Dialog} title="Google-Maps-Link" onClose=${close}><${EditMap} game=${game} onSave=${async (map) => { await act('map', { ...id, map }); close(); toast(map.trim() ? 'Link gespeichert' : 'Link entfernt'); }}/><//>`}
+    ${dlg?.t === 'receipt' && html`<${Dialog} title="Auftragsbestätigung" onClose=${close}><${EditReceipt} game=${game} onSave=${async (file) => { await act('receipt', { ...id, file }); close(); toast(file ? 'Bestätigung hochgeladen' : 'Bestätigung entfernt'); }}/><//>`}
     ${dlg?.t === 'days' && html`<${Dialog} title="Tage ändern" onClose=${close}><${EditDays} g=${g} game=${game} onSave=${async (days) => { await act('days', { ...id, days }); close(); toast('Tage geändert'); }}/><//>`}
     ${dlg?.t === 'cancel' && html`<${Confirm} title=${mine?.state === 'wait' ? 'Von der Warteliste streichen?' : 'Wirklich absagen?'} yes=${mine?.state === 'wait' ? 'Streichen' : 'Absagen'} text=${mine?.state === 'wait' ? 'Du rückst dann nicht mehr nach.' : mine?.id === host(g, game) ? 'Dein Platz wird frei. Das Spiel läuft weiter.' : !b.price ? 'Dein Platz wird frei.' : late ? `Die Frist ist seit ${at(b.cancelUntil)} vorbei. ${euro(b.price)} musst du nur dann nicht zahlen, wenn jemand für dich einspringt.` : mine?.pay === 'open' ? 'Dein Platz wird frei. Du musst nichts zahlen.' : `Dein Platz wird frei und du bekommst ${euro(b.price)} zurück.`} onYes=${async () => { await act('cancel', id); toast('Du hast abgesagt'); }} onClose=${close}/>`}
     ${dlg?.t === 'drop' && html`<${Confirm} title=${`${first(dlg.p.name)} austragen?`} text="Der Platz wird frei. Wer auf der Warteliste steht, rückt nach. Schon gezahltes Geld schickst du zurück." yes="Austragen" onYes=${() => act('drop', { ...id, uid: dlg.p.id })} onClose=${close}/>`}

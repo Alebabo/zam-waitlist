@@ -340,10 +340,15 @@ const actions = {
     need(['open', 'booked'].includes(phase(game, now)), 'Das Spiel ist schon vorbei.');
     game.map = mapsUrl(args.map);
   }),
+  // Die Datei selbst liegt außerhalb der Gruppe, hier steht nur ihr Verweis.
+  receipt: admin(({ game, args }) => {
+    need(game.booking, 'Buch zuerst den Termin.');
+    game.receipt = args.v || null;
+  }),
   unbook: admin(({ group, game, now }) => {
     need(phase(game, now) === 'booked', 'Hier gibt es keine Buchung.');
     need(!game.players.some((p) => p.id !== host(group, game) && hasPaid(p)), 'Es wurde schon gezahlt. Sag das Spiel stattdessen ab.');
-    Object.assign(game, { status: 'open', booking: null, players: [], remindedAt: null });
+    Object.assign(game, { status: 'open', booking: null, receipt: null, players: [], remindedAt: null });
   }),
   callOff: admin(({ group, game, uid, now }) => {
     need(['open', 'booked'].includes(phase(game, now)), 'Das Spiel ist schon vorbei.');

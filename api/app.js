@@ -13,6 +13,14 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ADMINS = (process.env.ZAM_ADMIN_EMAILS || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
 const mayCreate = (user) => !ADMINS.length || ADMINS.includes(user.email);
 
+// Signierter Link statt Cookie: PDFs öffnen auf dem iPhone oft in einem Fenster ohne Anmeldung.
+// Nur Mitglieder bekommen ihn. Er gilt 7 bis 8 Tage und bleibt einen Tag lang gleich.
+const receiptSig = (code, game, v, exp) => createHmac('sha256', SECRET).update(`receipt:${code}:${game}:${v}:${exp}`).digest('base64url');
+const receiptUrl = (code, g) => {
+  const exp = Math.floor(Date.now() / 864e5) + 8;
+  return `/api/app?${new URLSearchParams({ receipt: g.receipt, code, game: g.id, exp, sig: receiptSig(code, g.id, g.receipt, exp) })}`;
+};
+
 class Http extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -24,7 +32,11 @@ const setCookie = (req, res, value, days) => {
 };
 const avatarUrl = (u) => (u.has_avatar ? `/api/app?avatar=${u.id}&v=${u.avatar_v}` : null);
 const me = (u) => ({ id: u.id, email: u.email, name: u.name, avatar: avatarUrl(u), mayCreate: mayCreate(u), team: ADMINS.includes(u.email) });
-const show = async (code, data, uid) => ({ code, ...view(data, uid, await usersOf(data)), image: imageUrl(code, data) });
+const dress = (code, data, uid, users) => {
+  const v = view(data, uid, users);
+  return { code, ...v, image: imageUrl(code, data), games: v.games.map((g) => (g.receipt ? { ...g, receipt: receiptUrl(code, g) } : g)) };
+};
+const show = async (code, data, uid) => dress(code, data, uid, await usersOf(data));
 const site = (req) => `${/^(localhost|127\.)/.test(req.headers.host) ? 'http' : 'https'}://${req.headers.host}`;
 
 async function currentUser(req) {
@@ -54,6 +66,9 @@ const change = (code, fn, also) => sql.begin(async (tx) => {
     const ids = result.group.members.map((m) => m.id);
     await tx`update zam.groups set data = ${tx.json(result.group)} where id = ${row.id}`;
     await tx`delete from zam.members where group_id = ${row.id} and user_id not in ${tx(ids)}`;
+    // Dateien gelöschter Spiele und zurückgenommener Buchungen gehen mit.
+    const kept = result.group.games.filter((g) => g.receipt).map((g) => g.id);
+    await tx`delete from zam.receipts where group_id = ${row.id} and not (game_id = any(${kept}))`;
     await tx`insert into zam.members ${tx(ids.map((user_id) => ({ group_id: row.id, user_id })))} on conflict do nothing`;
   }
   await also?.(tx, row.id);
@@ -73,6 +88,16 @@ function readImage(dataUrl, max = 150_000) {
   if (!real) throw new Http(400, 'Dieses Bild geht nicht. Nimm ein JPG oder PNG.');
   if (bytes.length > max) throw new Http(400, 'Das Bild ist zu groß.');
   return { bytes, type: `image/${m[1]}` };
+}
+
+/** PDF oder Foto. Vercel nimmt höchstens 4,5 MB je Anfrage an, als base64 sind das gut 3 MB. */
+function readReceipt(dataUrl) {
+  const pdf = String(dataUrl).match(/^data:application\/pdf;base64,([A-Za-z0-9+/=]+)$/);
+  if (!pdf) return readImage(dataUrl, 3_000_000);
+  const bytes = Buffer.from(pdf[1], 'base64');
+  if (bytes.subarray(0, 5).toString() !== '%PDF-') throw new Http(400, 'Diese Datei ist kein PDF.');
+  if (bytes.length > 3_000_000) throw new Http(400, 'Das PDF ist zu groß. Höchstens 3 MB.');
+  return { bytes, type: 'application/pdf' };
 }
 
 // ---- ohne Anmeldung ----
@@ -208,7 +233,15 @@ const named = {
     const code = String(body.code);
     const args = { ...(body.args && typeof body.args === 'object' ? body.args : {}) };
     if (body.action === 'createGame') args.id = randomUUID().slice(0, 8);
-    const { group, mails } = await change(code, (g) => act(g, user.id, String(body.action), args));
+    let also;
+    if (body.action === 'receipt') {
+      const file = args.file === null ? null : readReceipt(args.file), game = String(args.game);
+      args.v = file && randomUUID().slice(0, 8);
+      if (file) also = (tx, id) => tx`
+        insert into zam.receipts (group_id, game_id, v, bytes, type) values (${id}, ${game}, ${args.v}, ${file.bytes}, ${file.type})
+        on conflict (group_id, game_id) do update set v = excluded.v, bytes = excluded.bytes, type = excluded.type`;
+    }
+    const { group, mails } = await change(code, (g) => act(g, user.id, String(body.action), args), also);
     const users = await usersOf(group);
     // Die Aktion ist gespeichert. Eine kaputte Mail macht sie nicht rückgängig.
     let mailFailed = false;
@@ -217,9 +250,28 @@ const named = {
       console.error('Mails', body.action, e);
     }
     const stays = group.members.some((m) => m.id === user.id);
-    return { group: stays ? { code, ...view(group, user.id, users), image: imageUrl(code, group) } : null, id: args.id, mailFailed };
+    return { group: stays ? dress(code, group, user.id, users) : null, id: args.id, mailFailed };
   },
 };
+
+async function sendReceipt(req, res) {
+  const [v, code, game, exp, sig] = ['receipt', 'code', 'game', 'exp', 'sig'].map((k) => String(req.query[k] ?? ''));
+  const good = Buffer.from(receiptSig(code, game, v, exp)), given = Buffer.from(sig);
+  const ok = good.length === given.length && timingSafeEqual(good, given) && Number(exp) > Date.now() / 864e5;
+  const [f] = ok ? await sql`
+    select r.bytes, r.type from zam.receipts r join zam.groups g on g.id = r.group_id
+    where g.code = ${code} and r.game_id = ${game} and r.v = ${v}` : [];
+  if (!f) {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.status(404).send('Diese Datei gibt es nicht mehr, oder der Link ist abgelaufen. Öffne sie nochmal in Zam.');
+  }
+  res.setHeader('Content-Type', f.type);
+  res.setHeader('Content-Disposition', `inline; filename="Auftragsbestaetigung.${f.type.split('/')[1]}"`);
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Robots-Tag', 'noindex');
+  return res.status(200).send(f.bytes);
+}
 
 async function sendAvatar(req, res) {
   const id = String(req.query.avatar);
@@ -239,6 +291,7 @@ export default async function handler(req, res) {
       if (!(await currentUser(req))) return res.status(401).end();
       return await sendAvatar(req, res);
     }
+    if (req.method === 'GET' && req.query.receipt) return await sendReceipt(req, res);
     if (req.method !== 'POST') throw new Http(405, 'Nur POST.');
     // Zusammen mit SameSite=Lax der CSRF-Schutz: Formulare fremder Seiten können kein JSON senden.
     if (!String(req.headers['content-type']).startsWith('application/json')) throw new Http(415, 'Nur JSON.');
